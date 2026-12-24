@@ -52,6 +52,8 @@ fn head(title: &str) -> Markup {
         meta charset="utf-8";
         meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover";
         meta name="robots" content="noindex";
+        meta name="color-scheme" content="dark";
+        meta name="theme-color" content="#07151d";
         title { (title) " · afmail" }
         link rel="icon" href="/static/icon.svg";
         link rel="stylesheet" href="/static/app.css";

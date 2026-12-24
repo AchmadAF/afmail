@@ -8,37 +8,6 @@
 @plugin "daisyui/theme" {
   name: "afmail";
   default: true;
-  color-scheme: light;
-  --color-base-100: oklch(98% 0.008 200);
-  --color-base-200: oklch(93% 0.02 200);
-  --color-base-300: oklch(86% 0.03 205);
-  --color-base-content: oklch(25% 0.04 225);
-  --color-primary: oklch(47% 0.1 205);
-  --color-primary-content: oklch(99% 0.01 200);
-  --color-secondary: oklch(60% 0.15 40);
-  --color-secondary-content: oklch(99% 0.01 40);
-  --color-accent: oklch(70% 0.12 190);
-  --color-accent-content: oklch(20% 0.04 200);
-  --color-neutral: oklch(30% 0.04 225);
-  --color-neutral-content: oklch(97% 0.01 200);
-  --color-info: oklch(52% 0.12 235);
-  --color-info-content: oklch(99% 0.01 235);
-  --color-success: oklch(48% 0.12 155);
-  --color-success-content: oklch(99% 0.01 155);
-  --color-warning: oklch(75% 0.15 75);
-  --color-warning-content: oklch(25% 0.05 75);
-  --color-error: oklch(50% 0.18 28);
-  --color-error-content: oklch(99% 0.01 28);
-  --radius-selector: 1rem;
-  --radius-field: 2rem;
-  --radius-box: 1.75rem;
-  --border: 1px;
-  --depth: 0;
-  --noise: 0;
-}
-@plugin "daisyui/theme" {
-  name: "afmail-dark";
-  prefersdark: true;
   color-scheme: dark;
   --color-base-100: oklch(24% 0.03 225);
   --color-base-200: oklch(19% 0.03 225);
@@ -68,37 +37,21 @@
   --noise: 0;
 }
 
+/* Tampilan selalu gelap, tidak mengikuti pengaturan perangkat. */
 :root {
-  --glass: rgb(255 255 255 / 0.52);
-  --glass-solid: rgb(246 251 252 / 0.96);
-  --dock: rgb(240 250 252 / 0.74);
-  --rim: rgb(255 255 255 / 0.95);
-  --rim-dim: rgb(255 255 255 / 0.25);
-  --lift: rgb(12 60 80 / 0.16);
-  --fill: rgb(255 255 255 / 0.5);
-  --hover: rgb(255 255 255 / 0.6);
-  --sea: #cfe7ea;
-  --sea-1: #5fc3cf;
-  --sea-2: #ffb489;
-  --sea-3: #8fb7f2;
-  --sea-4: #a5e2c4;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --glass: rgb(16 34 44 / 0.55);
-    --glass-solid: rgb(18 34 43 / 0.97);
-    --dock: rgb(14 32 42 / 0.76);
-    --rim: rgb(255 255 255 / 0.42);
-    --rim-dim: rgb(255 255 255 / 0.06);
-    --lift: rgb(0 0 0 / 0.4);
-    --fill: rgb(255 255 255 / 0.08);
-    --hover: rgb(255 255 255 / 0.09);
-    --sea: #07151d;
-    --sea-1: #0f6b7a;
-    --sea-2: #8a4327;
-    --sea-3: #23478c;
-    --sea-4: #14614f;
-  }
+  --glass: rgb(16 34 44 / 0.55);
+  --glass-solid: rgb(18 34 43 / 0.97);
+  --dock: rgb(14 32 42 / 0.76);
+  --rim: rgb(255 255 255 / 0.42);
+  --rim-dim: rgb(255 255 255 / 0.06);
+  --lift: rgb(0 0 0 / 0.4);
+  --fill: rgb(255 255 255 / 0.08);
+  --hover: rgb(255 255 255 / 0.09);
+  --sea: #07151d;
+  --sea-1: #0f6b7a;
+  --sea-2: #8a4327;
+  --sea-3: #23478c;
+  --sea-4: #14614f;
 }
 
 @view-transition { navigation: auto; }
