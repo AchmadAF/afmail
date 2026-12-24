@@ -1,3 +1,10 @@
+// Filter SVG sebagai backdrop hanya digambar Chromium; browser lain akan kehilangan blur bila dipaksa.
+if (navigator.userAgentData?.brands.some((b) => b.brand === "Chromium")) document.documentElement.classList.add("refract");
+
+for (const b of document.querySelectorAll("[data-open]")) {
+  b.addEventListener("click", () => document.getElementById(b.dataset.open).showModal());
+}
+
 const fmt = (root) => {
   const now = new Date();
   for (const t of root.querySelectorAll("time")) {

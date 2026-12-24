@@ -7,10 +7,50 @@ pub fn time(ts: i64) -> Markup {
     html! { time datetime=(t.to_rfc3339()) { (t.format("%d-%m-%Y %H:%M")) " UTC" } }
 }
 
+/// Ikon garis dari Lucide (lisensi ISC).
+fn icon(name: &str) -> Markup {
+    let d = match name {
+        "inbox" => "M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
+        "at" => "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8",
+        "users" => "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
+        "key" => "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2M7 11V7a5 5 0 0 1 10 0v4",
+        "exit" => "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
+        "search" => "M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16M21 21l-4.3-4.3",
+        "clip" => "m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48",
+        "back" => "m12 19-7-7 7-7M19 12H5",
+        _ => "",
+    };
+    html! {
+        svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" { path d=(d) {} }
+    }
+}
+
+fn orb(color: &str, name: &str) -> Markup {
+    let initial = name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string());
+    html! { span class="orb" style=(format!("background:{color}")) aria-hidden="true" { (initial.unwrap_or_else(|| "?".into())) } }
+}
+fn dot(color: &str) -> Markup {
+    html! { span class="orb small" style=(format!("background:{color}")) aria-hidden="true" {} }
+}
+
+/// Peta pembiasan untuk kelas `.lens` di app.css.
+fn lens() -> Markup {
+    html! {
+        svg width="0" height="0" class="absolute" aria-hidden="true" {
+            filter id="lens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB" {
+                feTurbulence type="fractalNoise" baseFrequency="0.009 0.014" numOctaves="1" seed="7" result="n" {}
+                feGaussianBlur in="n" stdDeviation="2" result="map" {}
+                feDisplacementMap in="SourceGraphic" in2="map" scale="70" xChannelSelector="R" yChannelSelector="G" {}
+            }
+        }
+    }
+}
+
 fn head(title: &str) -> Markup {
     html! {
         meta charset="utf-8";
-        meta name="viewport" content="width=device-width,initial-scale=1";
+        meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover";
         meta name="robots" content="noindex";
         title { (title) " · afmail" }
         link rel="icon" href="/static/icon.svg";
@@ -19,16 +59,40 @@ fn head(title: &str) -> Markup {
     }
 }
 
+fn field(label: &str, input: Markup) -> Markup {
+    html! { label class="fieldset" { span class="fieldset-label text-sm" { (label) } (input) } }
+}
+
+/// Tombol pembuka dan dialog konfirmasi untuk tindakan yang tidak bisa dibatalkan.
+fn confirm(me: &Me, id: &str, action: &str, title: &str, text: &str) -> Markup {
+    html! {
+        button type="button" class="btn btn-sm btn-glass text-error" data-open=(id) { "Hapus" }
+        dialog id=(id) class="modal modal-bottom sm:modal-middle" aria-labelledby=(format!("{id}-t")) {
+            div class="modal-box" {
+                h2 id=(format!("{id}-t")) { (title) }
+                p class="py-3" { (text) }
+                div class="modal-action" {
+                    form method="dialog" { button class="btn btn-glass" { "Batal" } }
+                    form method="post" action=(action) { (csrf(me)) button class="btn btn-error" { "Ya, hapus" } }
+                }
+            }
+            form method="dialog" class="modal-backdrop" { button { "Tutup" } }
+        }
+    }
+}
+
 pub fn login(error: Option<&str>) -> Markup {
     html! {
-        (DOCTYPE) html lang="id" { head { (head("Masuk")) } body.login {
-            main.card {
-                h1 { "afmail" }
-                @if let Some(e) = error { p.alert role="alert" { (e) } }
-                form method="post" action="/login" {
-                    label { "Username" input name="username" autocomplete="username" autocapitalize="none" required autofocus; }
-                    label { "Password" input type="password" name="password" autocomplete="current-password" required; }
-                    button.primary { "Masuk" }
+        (DOCTYPE) html lang="id" { head { (head("Masuk")) } body class="login grid place-items-center p-4" {
+            (lens())
+            main class="lg lens w-full max-w-sm p-8" {
+                img src="/static/icon.svg" alt="" width="56" height="56" class="mb-4";
+                h1 class="mb-5" { "Masuk ke afmail" }
+                (notice(None, error))
+                form method="post" action="/login" class="grid gap-1" {
+                    (field("Username", html! { input class="input input-lg" name="username" autocomplete="username" autocapitalize="none" required autofocus; }))
+                    (field("Password", html! { input class="input input-lg" type="password" name="password" autocomplete="current-password" required; }))
+                    button class="btn btn-primary btn-lg mt-4" { "Masuk" }
                 }
             }
         } }
@@ -36,17 +100,24 @@ pub fn login(error: Option<&str>) -> Markup {
 }
 
 pub fn page(me: &Me, title: &str, tab: &str, body: Markup) -> Markup {
-    let link = |href: &str, name: &str, key: &str| html! { a href=(href) aria-current=[(tab == key).then_some("page")] { (name) } };
+    let link = |href: &str, name: &str, key: &str, ic: &str| {
+        html! { a href=(href) aria-current=[(tab == key).then_some("page")] { (icon(ic)) (name) } }
+    };
     html! {
         (DOCTYPE) html lang="id" { head { (head(title)) } body {
-            header {
-                a.brand href="/" { "afmail" }
-                nav {
-                    (link("/", "Inbox", "inbox"))
-                    @if me.admin { (link("/accounts", "Akun", "accounts")) (link("/users", "User", "users")) }
-                    (link("/password", "Password", "password"))
+            (lens())
+            header class="lg lens bar" {
+                a href="/" class="flex items-center gap-2 text-lg font-bold tracking-tight" {
+                    img src="/static/icon.svg" alt="" width="26" height="26"; "afmail"
                 }
-                form method="post" action="/logout" { (csrf(me)) button title=(me.username) { "Keluar" } }
+                nav class="tabs-glass" aria-label="Menu utama" {
+                    (link("/", "Inbox", "inbox", "inbox"))
+                    @if me.admin { (link("/accounts", "Akun", "accounts", "at")) (link("/users", "User", "users", "users")) }
+                    (link("/password", "Password", "password", "key"))
+                }
+                form method="post" action="/logout" class="ml-auto" { (csrf(me))
+                    button class="btn btn-glass" title=(format!("Keluar dari {}", me.username)) { (icon("exit")) "Keluar" }
+                }
             }
             (body)
         } }
@@ -59,25 +130,27 @@ pub fn csrf(me: &Me) -> Markup {
 
 pub fn notice(ok: Option<&str>, error: Option<&str>) -> Markup {
     html! {
-        @if let Some(m) = ok { p.ok role="status" { (m) } }
-        @if let Some(m) = error { p.alert role="alert" { (m) } }
+        @if let Some(m) = ok { p class="alert alert-success" role="status" { (m) } }
+        @if let Some(m) = error { p class="alert alert-error" role="alert" { (m) } }
     }
 }
 
 pub fn message(me: &Me, title: &str, text: &str) -> Markup {
-    page(me, title, "", html! { main.narrow { h1 { (title) } p { (text) } p { a href="/" { "Kembali ke inbox" } } } })
+    page(me, title, "", html! { main class="narrow" { div class="lg panel grid gap-3" {
+        h1 { (title) } p { (text) } p { a class="btn btn-primary" href="/" { "Kembali ke inbox" } }
+    } } })
 }
 
 fn status(a: &AccountRow) -> (&'static str, &'static str) {
     if a.paused {
-        return ("paused", "Dijeda");
+        return ("status-neutral", "Dijeda");
     }
     match a.status.as_str() {
-        "ok" => ("good", "Tersambung"),
-        "syncing" => ("busy", "Menyinkronkan"),
-        "auth" => ("bad", "Login ditolak"),
-        "error" => ("bad", "Gangguan, mencoba lagi"),
-        _ => ("busy", "Menunggu giliran"),
+        "ok" => ("status-success", "Tersambung"),
+        "syncing" => ("status-warning", "Menyinkronkan"),
+        "auth" => ("status-error", "Login ditolak"),
+        "error" => ("status-error", "Gangguan, mencoba lagi"),
+        _ => ("status-warning", "Menunggu giliran"),
     }
 }
 
@@ -110,54 +183,58 @@ pub fn inbox(me: &Me, v: Inbox) -> Markup {
     };
     let unread: i64 = v.accounts.iter().map(|a| a.unread).sum();
     page(me, "Inbox", "inbox", html! {
-        div.layout {
-            aside data-live="side" {
-                a.box href=(qs(None)) aria-current=[v.acc.is_none().then_some("true")] {
-                    span.name { "Semua" } @if unread > 0 { span.count { (unread) } }
+        div class="layout" {
+            aside class="lg side" data-live="side" aria-label="Mailbox" {
+                a class="box" href=(qs(None)) aria-current=[v.acc.is_none().then_some("true")] {
+                    (icon("inbox")) span class="name font-semibold" { span { "Semua" } }
+                    @if unread > 0 { span class="badge badge-primary badge-sm" { (unread) } }
                 }
                 @for a in v.accounts {
                     @let (class, text) = status(a);
-                    a.box href=(qs(Some(a.id))) title=(format!("{} · {text}", a.email)) aria-current=[(v.acc == Some(a.id)).then_some("true")] {
-                        span.swatch style=(format!("background:{}", a.color)) {}
-                        span.name { (a.label) }
-                        @if class != "good" { span.state.(class) { (text) } }
-                        @if a.unread > 0 { span.count { (a.unread) } }
+                    a class="box" href=(qs(Some(a.id))) title=(format!("{} · {text}", a.email)) aria-current=[(v.acc == Some(a.id)).then_some("true")] {
+                        (dot(&a.color))
+                        span class="name" { span { (a.label) } @if class != "status-success" { small class="muted" { (text) } } }
+                        @if a.unread > 0 { span class="badge badge-sm" { (a.unread) } }
                     }
                 }
             }
-            main {
-                form.search method="get" action="/" role="search" {
+            main class="grid gap-4 min-w-0" {
+                form class="flex gap-2" method="get" action="/" role="search" {
                     @if let Some(a) = v.acc { input type="hidden" name="acc" value=(a); }
-                    input type="search" name="q" value=(v.q) placeholder="Cari pengirim, subjek, atau isi" aria-label="Cari email";
-                    button { "Cari" }
+                    label class="lg input input-lg" { (icon("search"))
+                        input type="search" name="q" value=(v.q) placeholder="Cari pengirim, subjek, atau isi" aria-label="Cari email";
+                    }
+                    button class="btn btn-primary btn-lg" { "Cari" }
                 }
                 div data-live=[(!v.paged).then_some("list")] {
                     @if v.rows.is_empty() {
-                        p.empty {
+                        div class="lg grid justify-items-center gap-3 px-6 py-16 text-center" {
                             @if v.accounts.is_empty() {
-                                @if me.admin { "Belum ada akun Gmail. " a href="/accounts" { "Tambah akun" } }
-                                @else { "Kamu belum diberi akses ke mailbox mana pun. Hubungi admin." }
-                            } @else if !v.q.is_empty() { "Tidak ada email yang cocok." }
-                            @else { "Belum ada email." }
+                                @if me.admin { p { "Belum ada akun Gmail." } a class="btn btn-primary" href="/accounts" { "Tambah akun" } }
+                                @else { p { "Kamu belum diberi akses ke mailbox mana pun. Hubungi admin." } }
+                            } @else if !v.q.is_empty() { p { "Tidak ada email yang cocok." } }
+                            @else { p { "Belum ada email." } }
                         }
-                    }
-                    ul.mails { @for r in v.rows {
-                        li.unread[r.unread] { a href=(format!("/m/{}", r.id)) {
-                            span.swatch style=(format!("background:{}", r.color)) {}
-                            span.from { (if r.from_name.is_empty() { &r.from_addr } else { &r.from_name }) }
-                            span.what {
-                                @if r.unread { span.sr { "Belum dibaca. " } }
-                                span.subject { (if r.subject.is_empty() { "(tanpa subjek)" } else { &r.subject }) }
-                                span.preview { (r.preview) }
-                            }
-                            @if r.attachments { span.clip { "Lampiran" } }
-                            span.label { (r.label) }
-                            (time(r.date))
+                    } @else {
+                        ul class="lg mails" { @for r in v.rows {
+                            @let name = if r.from_name.is_empty() { &r.from_addr } else { &r.from_name };
+                            li.unread[r.unread] { a href=(format!("/m/{}", r.id)) {
+                                (orb(&r.color, name))
+                                span class="from" { (name) }
+                                span class="what" {
+                                    @if r.unread { span class="sr-only" { "Belum dibaca. " } }
+                                    span class="subject" { (if r.subject.is_empty() { "(tanpa subjek)" } else { &r.subject }) }
+                                    span class="preview" { (r.preview) }
+                                }
+                                @if r.attachments { span class="clip" title="Ada lampiran" { (icon("clip")) span class="sr-only" { "Ada lampiran" } } }
+                                span class="label" { (r.label) }
+                                (time(r.date))
+                            } }
                         } }
-                    } }
+                    }
                     @if let Some(n) = &v.next {
                         @let base = qs(v.acc);
-                        p.more { a href=(format!("{base}{}before={n}", if base.contains('?') { "&" } else { "?" })) { "Email lebih lama" } }
+                        p class="mt-4 text-center" { a class="btn btn-glass" href=(format!("{base}{}before={n}", if base.contains('?') { "&" } else { "?" })) { "Email lebih lama" } }
                     }
                 }
             }
@@ -185,76 +262,94 @@ pub fn read(me: &Me, v: Reading) -> Markup {
     let r = v.row;
     let subject = if r.subject.is_empty() { "(tanpa subjek)" } else { &r.subject };
     page(me, subject, "", html! {
-        main.reading {
-            a.back href="/" { "← Inbox" }
-            h1 { (subject) }
-            dl {
-                dt { "Dari" } dd { b { (r.from_name) } " " (r.from_addr) }
-                dt { "Kepada" } dd { (v.to) }
-                dt { "Mailbox" } dd { span.swatch style=(format!("background:{}", r.color)) {} " " (r.label) }
-                dt { "Waktu" } dd { (time(r.date)) }
+        main class="reading" {
+            section class="lg panel grid gap-3" {
+                div { a class="btn btn-sm btn-glass" href="/" { (icon("back")) "Inbox" } }
+                h1 { (subject) }
+                div class="flex gap-4" {
+                    (orb(&r.color, if r.from_name.is_empty() { &r.from_addr } else { &r.from_name }))
+                    dl class="meta min-w-0" {
+                        dt class="muted" { "Dari" } dd { b { (r.from_name) } " " (r.from_addr) }
+                        dt class="muted" { "Kepada" } dd { (v.to) }
+                        dt class="muted" { "Mailbox" } dd { (r.label) }
+                        dt class="muted" { "Waktu" } dd { (time(r.date)) }
+                    }
+                }
+                @if !v.files.is_empty() { ul class="flex flex-wrap gap-2" { @for f in v.files {
+                    li class="max-w-full" { a class="btn btn-sm btn-glass max-w-full" href=(format!("/m/{}/a/{}", r.id, f.index)) download {
+                        (icon("clip")) span class="truncate" { (f.name) } span class="muted" { (size(f.size)) }
+                    } }
+                } } }
+                @if v.remote && !v.images {
+                    div class="flex flex-wrap items-center gap-3 text-sm" {
+                        span class="muted" { "Gambar dari luar diblokir supaya pengirim tidak tahu email ini dibuka." }
+                        a class="btn btn-sm btn-glass" href=(format!("/m/{}?images=1", r.id)) { "Tampilkan gambar" }
+                    }
+                }
             }
-            @if !v.files.is_empty() { ul.files { @for f in v.files {
-                li { a href=(format!("/m/{}/a/{}", r.id, f.index)) download { (f.name) " " small { (size(f.size)) } } }
-            } } }
-            @if v.remote && !v.images {
-                p.hint { "Gambar dari luar diblokir supaya pengirim tidak tahu email ini dibuka. "
-                    a href=(format!("/m/{}?images=1", r.id)) { "Tampilkan gambar" } }
+            div class="lg paper" {
+                iframe title="Isi email" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"
+                    src=(format!("/m/{}/body{}", r.id, if v.images { "?images=1" } else { "" })) {}
             }
-            iframe title="Isi email" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"
-                src=(format!("/m/{}/body{}", r.id, if v.images { "?images=1" } else { "" })) {}
         }
     })
 }
 
+fn more(title: &str, body: Markup) -> Markup {
+    html! { details class="collapse collapse-arrow collapse-glass" { summary class="collapse-title font-semibold" { (title) } div class="collapse-content" { (body) } } }
+}
+
 pub fn accounts(me: &Me, list: &[AccountRow], ok: Option<&str>, error: Option<&str>, email: &str) -> Markup {
     page(me, "Akun Gmail", "accounts", html! {
-        main.narrow {
+        main class="narrow" {
             h1 { "Akun Gmail" }
             (notice(ok, error))
-            section.card {
+            section class="lg panel" {
                 h2 { "Tambah akun" }
-                p.hint { "Aktifkan Verifikasi 2 Langkah di akun Google, lalu buat App Password di "
-                    a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer" { "myaccount.google.com/apppasswords" } "." }
+                p class="muted my-2 text-sm" { "Aktifkan Verifikasi 2 Langkah di akun Google, lalu buat App Password di "
+                    a class="link" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer" { "myaccount.google.com/apppasswords" } "." }
                 form method="post" action="/accounts" {
                     (csrf(me))
-                    label { "Alamat Gmail" input type="email" name="email" value=(email) autocomplete="off" required; }
-                    label { "App Password (16 huruf)" input type="password" name="secret" autocomplete="new-password" required; }
-                    label { "Label (opsional)" input name="label" maxlength="40"; }
-                    button.primary { "Tes login dan tambah" }
+                    (field("Alamat Gmail", html! { input class="input" type="email" name="email" value=(email) autocomplete="off" required; }))
+                    (field("App Password (16 huruf)", html! { input class="input" type="password" name="secret" autocomplete="new-password" required; }))
+                    (field("Label (opsional)", html! { input class="input" name="label" maxlength="40"; }))
+                    div class="mt-2" { button class="btn btn-primary" { "Tes login dan tambah" } }
                 }
             }
             @for a in list {
                 @let (class, text) = status(a);
-                section.card {
-                    h2 { span.swatch style=(format!("background:{}", a.color)) {} " " (a.label) }
-                    p { (a.email) }
-                    div data-live=(format!("acc-{}", a.id)) {
-                        p { span.state.(class) { (text) } @if let Some(t) = a.synced { " · terakhir sinkron " (time(t)) } }
-                        @if !a.paused && !a.error.is_empty() { p.alert { (a.error) } }
+                section class="lg panel grid gap-3" {
+                    div class="flex items-center gap-3" {
+                        (orb(&a.color, &a.label))
+                        div class="min-w-0" { h2 { (a.label) } @if a.label != a.email { p class="muted text-sm break-all" { (a.email) } } }
                     }
-                    div.actions {
+                    div class="grid gap-2" data-live=(format!("acc-{}", a.id)) {
+                        p class="flex flex-wrap items-center gap-2 text-sm" {
+                            span class=(format!("status {class}")) aria-hidden="true" {} b { (text) }
+                            @if let Some(t) = a.synced { span class="muted" { "terakhir sinkron " (time(t)) } }
+                        }
+                        @if !a.paused && !a.error.is_empty() { p class="alert alert-error break-words" { (a.error) } }
+                    }
+                    (more("Ubah", html! {
+                        form method="post" action=(format!("/accounts/{}", a.id)) {
+                            (csrf(me))
+                            (field("Label", html! { input class="input" name="label" value=(a.label) maxlength="40"; }))
+                            (field("Warna", html! { input class="input" type="color" name="color" value=(a.color); }))
+                            (field("App Password baru (kosongkan bila tidak diganti)", html! { input class="input" type="password" name="secret" autocomplete="new-password"; }))
+                            div class="mt-2" { button class="btn btn-primary" { "Simpan" } }
+                        }
+                    }))
+                    div class="actions" {
                         form method="post" action=(format!("/accounts/{}/pause", a.id)) {
                             (csrf(me))
                             input type="hidden" name="paused" value=(if a.paused { "0" } else { "1" });
-                            button { (if a.paused { "Lanjutkan" } else { "Jeda" }) }
+                            button class="btn btn-sm btn-glass" { (if a.paused { "Lanjutkan" } else { "Jeda" }) }
                         }
                         @if !a.paused { form method="post" action=(format!("/accounts/{}/pause", a.id)) {
-                            (csrf(me)) input type="hidden" name="paused" value="0"; button { "Sambungkan ulang" }
+                            (csrf(me)) input type="hidden" name="paused" value="0"; button class="btn btn-sm btn-glass" { "Sambungkan ulang" }
                         } }
-                    }
-                    details { summary { "Ubah" }
-                        form method="post" action=(format!("/accounts/{}", a.id)) {
-                            (csrf(me))
-                            label { "Label" input name="label" value=(a.label) maxlength="40"; }
-                            label { "Warna" input type="color" name="color" value=(a.color); }
-                            label { "App Password baru (kosongkan bila tidak diganti)" input type="password" name="secret" autocomplete="new-password"; }
-                            button.primary { "Simpan" }
-                        }
-                    }
-                    details { summary.danger { "Hapus" }
-                        p { "App Password dan salinan email akun ini dihapus dari server. Email di Gmail tidak berubah. Setelah itu, cabut juga App Password-nya di akun Google." }
-                        form method="post" action=(format!("/accounts/{}/delete", a.id)) { (csrf(me)) button.danger { "Ya, hapus " (a.email) } }
+                        (confirm(me, &format!("del-{}", a.id), &format!("/accounts/{}/delete", a.id), &format!("Hapus {}?", a.email),
+                            "App Password dan salinan email akun ini dihapus dari server. Email di Gmail tidak berubah. Setelah itu, cabut juga App Password-nya di akun Google."))
                     }
                 }
             }
@@ -263,56 +358,59 @@ pub fn accounts(me: &Me, list: &[AccountRow], ok: Option<&str>, error: Option<&s
 }
 
 pub fn users(me: &Me, list: &[UserRow], accounts: &[AccountRow], ok: Option<&str>, error: Option<&str>) -> Markup {
-    let role = |admin: bool| html! {
-        label { "Role" select name="role" {
-            option value="user" selected[!admin] { "User biasa (hanya baca)" }
-            option value="admin" selected[admin] { "Admin (akses lengkap)" }
-        } }
-    };
+    let role = |admin: bool| field("Role", html! { select class="select" name="role" {
+        option value="user" selected[!admin] { "User biasa (hanya baca)" }
+        option value="admin" selected[admin] { "Admin (akses lengkap)" }
+    } });
     let access = |u: Option<&UserRow>| html! {
-        fieldset {
-            legend { "Mailbox yang boleh dilihat (admin selalu melihat semua)" }
-            label.check { input type="checkbox" name="all" value="1" checked[u.is_some_and(|u| u.all)]; "Semua akun, termasuk yang ditambah nanti" }
+        fieldset class="fieldset text-sm" {
+            legend class="fieldset-legend" { "Mailbox yang boleh dilihat (admin selalu melihat semua)" }
+            label class="flex items-center gap-3 py-1" { input class="toggle toggle-primary" type="checkbox" name="all" value="1" checked[u.is_some_and(|u| u.all)]; "Semua akun, termasuk yang ditambah nanti" }
             @for a in accounts {
-                label.check { input type="checkbox" name="acc" value=(a.id) checked[u.is_some_and(|u| u.grants.contains(&a.id))];
-                    (a.label) @if a.label != a.email { small { " " (a.email) } } }
+                label class="flex items-center gap-3 py-1" { input class="checkbox checkbox-primary" type="checkbox" name="acc" value=(a.id) checked[u.is_some_and(|u| u.grants.contains(&a.id))];
+                    (dot(&a.color)) span class="min-w-0 break-words" { (a.label) @if a.label != a.email { span class="muted" { " " (a.email) } } } }
             }
         }
     };
     page(me, "User", "users", html! {
-        main.narrow {
+        main class="narrow" {
             h1 { "User" }
             (notice(ok, error))
-            section.card {
+            section class="lg panel" {
                 h2 { "Tambah user" }
                 form method="post" action="/users" {
                     (csrf(me))
-                    label { "Username" input name="username" autocomplete="off" autocapitalize="none" required; }
-                    label { "Password awal (minimal 10 karakter)" input type="password" name="password" autocomplete="new-password" minlength="10" required; }
+                    (field("Username", html! { input class="input" name="username" autocomplete="off" autocapitalize="none" required; }))
+                    (field("Password awal (minimal 10 karakter)", html! { input class="input" type="password" name="password" autocomplete="new-password" minlength="10" required; }))
                     (role(false)) (access(None))
-                    button.primary { "Tambah user" }
+                    div class="mt-2" { button class="btn btn-primary" { "Tambah user" } }
                 }
             }
             @for u in list {
-                section.card {
-                    h2 { (u.username) @if u.id == me.id { small { " (kamu)" } } }
-                    p { (if u.admin { "Admin" } else { "User biasa" }) @if !u.active { " · " span.state.bad { "Nonaktif" } } }
-                    details { summary { "Ubah role dan akses" }
+                section class="lg panel grid gap-3" {
+                    div class="flex items-center gap-3" {
+                        (orb(if u.admin { "#c2571a" } else { "#2f7f79" }, &u.username))
+                        div { h2 { (u.username) @if u.id == me.id { span class="muted font-normal" { " (kamu)" } } }
+                            p class="muted text-sm" { (if u.admin { "Admin" } else { "User biasa" }) } }
+                        @if !u.active { span class="badge badge-error ml-auto" { "Nonaktif" } }
+                    }
+                    (more("Ubah role dan akses", html! {
                         form method="post" action=(format!("/users/{}", u.id)) {
                             (csrf(me)) (role(u.admin)) (access(Some(u)))
-                            label.check { input type="checkbox" name="active" value="1" checked[u.active]; "Aktif (boleh login)" }
-                            button.primary { "Simpan" }
+                            label class="flex items-center gap-3 py-1 text-sm" { input class="toggle toggle-success" type="checkbox" name="active" value="1" checked[u.active]; "Aktif (boleh login)" }
+                            div class="mt-2" { button class="btn btn-primary" { "Simpan" } }
                         }
-                    }
-                    details { summary { "Reset password" }
+                    }))
+                    (more("Reset password", html! {
                         form method="post" action=(format!("/users/{}/password", u.id)) {
                             (csrf(me))
-                            label { "Password baru" input type="password" name="password" autocomplete="new-password" minlength="10" required; }
-                            button.primary { "Reset dan keluarkan dari semua perangkat" }
+                            (field("Password baru", html! { input class="input" type="password" name="password" autocomplete="new-password" minlength="10" required; }))
+                            div class="mt-2" { button class="btn btn-primary h-auto py-2" { "Reset dan keluarkan dari semua perangkat" } }
                         }
-                    }
-                    details { summary.danger { "Hapus" }
-                        form method="post" action=(format!("/users/{}/delete", u.id)) { (csrf(me)) button.danger { "Ya, hapus " (u.username) } }
+                    }))
+                    div class="actions" {
+                        (confirm(me, &format!("del-{}", u.id), &format!("/users/{}/delete", u.id), &format!("Hapus user {}?", u.username),
+                            "User ini langsung keluar dari semua perangkat dan tidak bisa login lagi."))
                     }
                 }
             }
@@ -322,15 +420,15 @@ pub fn users(me: &Me, list: &[UserRow], accounts: &[AccountRow], ok: Option<&str
 
 pub fn password(me: &Me, ok: Option<&str>, error: Option<&str>) -> Markup {
     page(me, "Ganti password", "password", html! {
-        main.narrow {
+        main class="narrow" {
             h1 { "Ganti password" }
             (notice(ok, error))
-            form.card method="post" action="/password" {
+            section class="lg panel" { form method="post" action="/password" {
                 (csrf(me))
-                label { "Password sekarang" input type="password" name="old" autocomplete="current-password" required; }
-                label { "Password baru (minimal 10 karakter)" input type="password" name="new" autocomplete="new-password" minlength="10" required; }
-                button.primary { "Simpan" }
-            }
+                (field("Password sekarang", html! { input class="input" type="password" name="old" autocomplete="current-password" required; }))
+                (field("Password baru (minimal 10 karakter)", html! { input class="input" type="password" name="new" autocomplete="new-password" minlength="10" required; }))
+                div class="mt-2" { button class="btn btn-primary" { "Simpan" } }
+            } }
         }
     })
 }

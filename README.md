@@ -82,5 +82,12 @@ cargo test
 cargo build && python3 tests/e2e.py target/debug/afmail
 ```
 
+Tampilan memakai Tailwind CSS dan daisyUI. Sumbernya `ui/app.css` dan kelas di `src/views.rs`; hasilnya `static/app.css`
+ikut disimpan di repo. Setelah mengubah tampilan:
+
+```
+cd ui && npm ci && npm run build
+```
+
 Di WSL, set `CARGO_TARGET_DIR=$HOME/.cache/afmail-target` supaya build tidak lambat di `/mnt`.
 Sesuaikan path binary pada perintah uji.
