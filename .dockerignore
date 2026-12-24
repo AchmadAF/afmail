@@ -1,0 +1,7 @@
+target
+.git
+.github
+__pycache__
+*.db*
+.env*
+README.md
