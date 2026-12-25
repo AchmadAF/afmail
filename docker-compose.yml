@@ -1,0 +1,24 @@
+# Untuk Dokploy: Create Service > Compose. Isi AFMAIL_KEY dan AFMAIL_ADMIN_* di tab Environment.
+services:
+  afmail:
+    image: ghcr.io/achmadaf/afmail:latest
+    # Setiap deploy menarik versi terbaru.
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      AFMAIL_KEY: ${AFMAIL_KEY:?isi dengan hasil openssl rand -hex 32}
+      # Hanya dipakai saat belum ada user; boleh dikosongkan setelah admin pertama dibuat.
+      AFMAIL_ADMIN_USER: ${AFMAIL_ADMIN_USER:-}
+      AFMAIL_ADMIN_PASSWORD: ${AFMAIL_ADMIN_PASSWORD:-}
+    volumes:
+      - data:/data
+    expose:
+      - "8080"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  # Semua akun, user, dan email. Jangan dihapus.
+  data:
+    name: afmail-data

@@ -1,6 +1,15 @@
 for (const b of document.querySelectorAll("[data-open]")) {
   b.addEventListener("click", () => document.getElementById(b.dataset.open).showModal());
 }
+// Delegasi, karena isi daftar diganti saat ada email baru.
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy]");
+  if (!b) return;
+  const text = b.querySelector("span");
+  try { await navigator.clipboard.writeText(b.dataset.copy); text.textContent = "Tersalin"; }
+  catch { text.textContent = "Gagal menyalin"; }
+  setTimeout(() => { text.textContent = b.dataset.copy; }, 1500);
+});
 const auto = document.querySelector("[data-autoopen]");
 if (auto) document.getElementById(auto.dataset.autoopen).showModal();
 

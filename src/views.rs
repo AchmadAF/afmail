@@ -18,6 +18,8 @@ fn icon(name: &str) -> Markup {
         "exit" => "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
         "search" => "M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16M21 21l-4.3-4.3",
         "clip" => "m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48",
+        "copy" => "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2",
+        "spam" => "M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86zM12 8v4M12 16h.01",
         "back" => "m12 19-7-7 7-7M19 12H5",
         _ => "",
     };
@@ -38,9 +40,29 @@ fn dot(color: &str) -> Markup {
 /// URL dengan penanda isi, supaya cache browser atau CDN tidak menahan tampilan versi lama.
 fn asset(name: &str) -> String {
     static VERSION: LazyLock<String> = LazyLock::new(|| {
-        crate::auth::sha(concat!(include_str!("../static/app.css"), include_str!("../static/app.js"), include_str!("../static/icon.svg")))[..10].to_string()
+        crate::auth::sha(concat!(include_str!("../static/app.css"), include_str!("../static/app.js"), include_str!("../static/icon.svg"), "png1"))[..10].to_string()
     });
     format!("/static/{name}?v={}", *VERSION)
+}
+
+pub fn manifest() -> String {
+    let icon = |size: &str| {
+        format!(r#"{{"src":"{}","sizes":"{size}x{size}","type":"image/png","purpose":"any maskable"}}"#, asset(&format!("icon-{size}.png")))
+    };
+    format!(
+        r##"{{"id":"/","name":"afmail","short_name":"afmail","lang":"id","start_url":"/","scope":"/","display":"standalone","background_color":"#0b0c0f","theme_color":"#0b0c0f","icons":[{},{}]}}"##,
+        icon("192"),
+        icon("512")
+    )
+}
+
+/// Tombol salin kode verifikasi; penyalinannya di app.js.
+fn code(r: &Row) -> Markup {
+    html! { @if !r.code.is_empty() {
+        button type="button" class="btn btn-sm btn-glass code" data-copy=(r.code) aria-label=(format!("Salin kode {}", r.code)) {
+            (icon("copy")) span { (r.code) }
+        }
+    } }
 }
 
 fn head(title: &str) -> Markup {
@@ -52,6 +74,12 @@ fn head(title: &str) -> Markup {
         meta name="theme-color" content="#0b0c0f";
         title { (title) " · afmail" }
         link rel="icon" href=(asset("icon.svg"));
+        // Kredensial disertakan supaya tetap terbaca bila situs dijaga login tambahan seperti Cloudflare Access.
+        link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials";
+        link rel="apple-touch-icon" href=(asset("icon-192.png"));
+        meta name="mobile-web-app-capable" content="yes";
+        meta name="apple-mobile-web-app-capable" content="yes";
+        meta name="apple-mobile-web-app-title" content="afmail";
         link rel="stylesheet" href=(asset("app.css"));
         script src=(asset("app.js")) defer {}
     }
@@ -169,6 +197,7 @@ pub struct Inbox<'a> {
     pub accounts: &'a [AccountRow],
     pub rows: &'a [Row],
     pub acc: Option<i64>,
+    pub spam: bool,
     pub q: &'a str,
     pub paged: bool,
     pub next: Option<String>,
@@ -181,8 +210,11 @@ pub fn enc(s: &str) -> String {
 }
 
 pub fn inbox(me: &Me, v: Inbox) -> Markup {
-    let qs = |acc: Option<i64>| {
+    let qs = |spam: bool, acc: Option<i64>| {
         let mut s = String::from("/?");
+        if spam {
+            s += "spam=1&";
+        }
         if let Some(a) = acc {
             s += &format!("acc={a}&");
         }
@@ -196,24 +228,30 @@ pub fn inbox(me: &Me, v: Inbox) -> Markup {
     page(me, "Inbox", "inbox", html! {
         div class="layout" {
             aside class="lg side" data-live="side" aria-label="Mailbox" {
-                a class="box" href=(qs(None)) aria-current=[v.acc.is_none().then_some("true")] {
+                a class="box" href=(qs(false, None)) aria-current=[(!v.spam && v.acc.is_none()).then_some("true")] {
                     (icon("inbox")) span class="name font-semibold" { span { "Semua" } }
                     @if unread > 0 { span class="badge badge-primary badge-sm" { (unread) } }
                 }
                 @for a in v.accounts {
                     @let (class, text) = status(a);
-                    a class="box" href=(qs(Some(a.id))) title=(format!("{} · {text}", a.email)) aria-current=[(v.acc == Some(a.id)).then_some("true")] {
+                    a class="box" href=(qs(v.spam, Some(a.id))) title=(format!("{} · {text}", a.email)) aria-current=[(v.acc == Some(a.id)).then_some("true")] {
                         (dot(&a.color))
                         span class="name" { span { (a.label) } @if class != "status-success" { small class="muted" { (text) } } }
                         @if a.unread > 0 { span class="badge badge-sm" { (a.unread) } }
                     }
                 }
+                @if !v.accounts.is_empty() {
+                    a class="box" href=(qs(true, None)) aria-current=[v.spam.then_some("true")] {
+                        (icon("spam")) span class="name" { span { "Spam" } }
+                    }
+                }
             }
             main class="grid gap-4 min-w-0" {
                 form class="flex gap-2" method="get" action="/" role="search" {
+                    @if v.spam { input type="hidden" name="spam" value="1"; }
                     @if let Some(a) = v.acc { input type="hidden" name="acc" value=(a); }
                     label class="lg input input-lg" { (icon("search"))
-                        input type="search" name="q" value=(v.q) placeholder="Cari pengirim, subjek, atau isi" aria-label="Cari email";
+                        input type="search" name="q" value=(v.q) placeholder=(if v.spam { "Cari di Spam" } else { "Cari pengirim, subjek, atau isi" }) aria-label="Cari email";
                     }
                     button class="btn btn-primary btn-lg" { "Cari" }
                 }
@@ -224,7 +262,7 @@ pub fn inbox(me: &Me, v: Inbox) -> Markup {
                                 @if me.admin { p { "Belum ada akun Gmail." } a class="btn btn-primary" href="/accounts" { "Tambah akun" } }
                                 @else { p { "Kamu belum diberi akses ke mailbox mana pun. Hubungi admin." } }
                             } @else if !v.q.is_empty() { p { "Tidak ada email yang cocok." } }
-                            @else { p { "Belum ada email." } }
+                            @else if v.spam { p { "Tidak ada email spam." } } @else { p { "Belum ada email." } }
                         }
                     } @else {
                         ul class="lg mails" { @for r in v.rows {
@@ -240,11 +278,11 @@ pub fn inbox(me: &Me, v: Inbox) -> Markup {
                                 @if r.attachments { span class="clip" title="Ada lampiran" { (icon("clip")) span class="sr-only" { "Ada lampiran" } } }
                                 span class="label" { (r.label) }
                                 (time(r.date))
-                            } }
+                            } (code(r)) }
                         } }
                     }
                     @if let Some(n) = &v.next {
-                        @let base = qs(v.acc);
+                        @let base = qs(v.spam, v.acc);
                         p class="mt-4 text-center" { a class="btn btn-glass" href=(format!("{base}{}before={n}", if base.contains('?') { "&" } else { "?" })) { "Email lebih lama" } }
                     }
                 }
@@ -257,8 +295,6 @@ pub struct Reading<'a> {
     pub row: &'a Row,
     pub to: &'a str,
     pub files: &'a [crate::mail::Attachment],
-    pub remote: bool,
-    pub images: bool,
 }
 
 fn size(n: usize) -> String {
@@ -275,7 +311,10 @@ pub fn read(me: &Me, v: Reading) -> Markup {
     page(me, subject, "", html! {
         main class="reading" {
             section class="lg panel grid gap-3" {
-                div { a class="btn btn-sm btn-glass" href="/" { (icon("back")) "Inbox" } }
+                div class="flex flex-wrap items-center gap-2" {
+                    a class="btn btn-sm btn-glass" href=(if r.spam { "/?spam=1" } else { "/" }) { (icon("back")) (if r.spam { "Spam" } else { "Inbox" }) }
+                    (code(r))
+                }
                 h1 { (subject) }
                 div class="flex gap-4" {
                     (orb(&r.color, if r.from_name.is_empty() { &r.from_addr } else { &r.from_name }))
@@ -291,22 +330,16 @@ pub fn read(me: &Me, v: Reading) -> Markup {
                         (icon("clip")) span class="truncate" { (f.name) } span class="muted" { (size(f.size)) }
                     } }
                 } } }
-                @if v.remote && !v.images {
-                    div class="flex flex-wrap items-center gap-3 text-sm" {
-                        span class="muted" { "Gambar dari luar diblokir supaya pengirim tidak tahu email ini dibuka." }
-                        a class="btn btn-sm btn-glass" href=(format!("/m/{}?images=1", r.id)) { "Tampilkan gambar" }
-                    }
-                }
             }
             div class="lg paper" {
                 iframe title="Isi email" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"
-                    src=(format!("/m/{}/body{}", r.id, if v.images { "?images=1" } else { "" })) {}
+                    src=(format!("/m/{}/body", r.id)) {}
             }
         }
     })
 }
 
-pub fn accounts(me: &Me, list: &[AccountRow], ok: Option<&str>, error: Option<&str>, email: &str) -> Markup {
+pub fn accounts(me: &Me, list: &[AccountRow], ok: Option<&str>, error: Option<&str>, email: &str, temporary: bool) -> Markup {
     // `email` terisi berarti tambah akun gagal: dialognya dibuka lagi beserta pesan errornya.
     let retry = error.is_some() && !email.is_empty();
     page(me, "Akun Gmail", "accounts", html! {
@@ -316,6 +349,12 @@ pub fn accounts(me: &Me, list: &[AccountRow], ok: Option<&str>, error: Option<&s
                 button type="button" class="btn btn-primary" data-open="add-account" { "Tambah akun" }
             }
             (notice(ok, error.filter(|_| !retry)))
+            @if temporary {
+                p class="alert alert-error" role="alert" {
+                    "Data belum permanen: semua akun, user, dan email akan hilang saat deploy berikutnya. Pakai docker-compose.yml "
+                    "dari repo afmail, atau pasang volume bernama afmail-data di /data."
+                }
+            }
             div class="contents" data-autoopen=[retry.then_some("add-account")] { (dialog("add-account", "Tambah akun", html! {
                 (notice(None, error.filter(|_| retry)))
                 p class="muted my-2 text-sm" { "Aktifkan Verifikasi 2 Langkah di akun Google, lalu buat App Password di "

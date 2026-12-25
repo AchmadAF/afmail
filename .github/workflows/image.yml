@@ -49,17 +49,17 @@ jobs:
           tags: afmail:ci
           cache-from: type=gha
 
-      - name: Jalankan image dan tunggu sehat
+      # Putaran kedua tanpa admin awal hanya bisa menyala bila user dari putaran pertama masih ada di volume.
+      - name: Jalankan compose dan pastikan data bertahan
         run: |
-          docker run -d --name afmail --health-interval 2s -v afmail-ci:/data \
-            -e AFMAIL_KEY="$(openssl rand -hex 32)" \
-            -e AFMAIL_ADMIN_USER=admin -e AFMAIL_ADMIN_PASSWORD="$(openssl rand -hex 12)" afmail:ci
-          for _ in $(seq 30); do
-            [ "$(docker inspect -f '{{.State.Health.Status}}' afmail)" = healthy ] && exit 0
-            sleep 1
-          done
-          docker logs afmail
-          exit 1
+          printf 'services:\n  afmail:\n    image: afmail:ci\n    pull_policy: never\n' > /tmp/ci.yml
+          dc() { docker compose -p afmail -f docker-compose.yml -f /tmp/ci.yml "$@"; }
+          AFMAIL_KEY="$(openssl rand -hex 32)"
+          export AFMAIL_KEY
+          AFMAIL_ADMIN_USER=admin AFMAIL_ADMIN_PASSWORD="$(openssl rand -hex 12)" dc up -d --wait --wait-timeout 60 || { dc logs; exit 1; }
+          dc down
+          dc up -d --wait --wait-timeout 60 || { dc logs; exit 1; }
+          if dc logs | grep PERINGATAN; then exit 1; fi
 
       - name: Login ke GHCR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

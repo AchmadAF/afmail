@@ -175,7 +175,7 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
     set(
         header::CONTENT_SECURITY_POLICY,
         "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self'; connect-src 'self'; \
-         frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+         frame-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     );
     set(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
     // Bukan no-referrer: itu membuat header Origin menjadi null pada POST.
@@ -189,7 +189,7 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
 
 pub fn router(app: App) -> Router {
     // URL-nya memuat penanda isi (views::asset), jadi aman disimpan browser selamanya.
-    let asset = |mime: &'static str, body: &'static str| {
+    let asset = |mime: &'static str, body: &'static [u8]| {
         get(move || async move { ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")], body) })
     };
     Router::new()
@@ -210,12 +210,21 @@ pub fn router(app: App) -> Router {
         .route("/users/{id}/password", post(user_password))
         .route("/users/{id}/delete", post(user_delete))
         .route("/health", get(health))
-        .route("/static/app.css", asset("text/css; charset=utf-8", include_str!("../static/app.css")))
-        .route("/static/app.js", asset("text/javascript; charset=utf-8", include_str!("../static/app.js")))
-        .route("/static/icon.svg", asset("image/svg+xml", include_str!("../static/icon.svg")))
+        .route("/static/app.css", asset("text/css; charset=utf-8", include_bytes!("../static/app.css")))
+        .route("/static/app.js", asset("text/javascript; charset=utf-8", include_bytes!("../static/app.js")))
+        .route("/static/icon.svg", asset("image/svg+xml", include_bytes!("../static/icon.svg")))
+        .route("/static/icon-192.png", asset("image/png", include_bytes!("../static/icon-192.png")))
+        .route("/static/icon-512.png", asset("image/png", include_bytes!("../static/icon-512.png")))
+        .route("/manifest.webmanifest", get(manifest))
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .with_state(app)
+}
+
+/// Membuat afmail bisa dipasang di layar utama HP.
+async fn manifest() -> Response {
+    ([(header::CONTENT_TYPE, "application/manifest+json"), (header::CACHE_CONTROL, "no-cache")], views::manifest())
+        .into_response()
 }
 
 async fn health(State(app): State<App>) -> Res<&'static str> {
@@ -371,9 +380,13 @@ pub struct Row {
     pub unread: bool,
     pub label: String,
     pub color: String,
+    pub spam: bool,
+    /// Kode verifikasi; hanya untuk email 24 jam terakhir.
+    pub code: String,
 }
 const ROW: &str = "SELECT m.id,m.date,m.from_name,m.from_addr,m.subject,m.preview,m.attachments,
-  m.seen=0 AND NOT EXISTS(SELECT 1 FROM reads r WHERE r.user_id=?1 AND r.message_id=m.id),a.label,a.color
+  m.seen=0 AND NOT EXISTS(SELECT 1 FROM reads r WHERE r.user_id=?1 AND r.message_id=m.id),a.label,a.color,m.uid<0,
+  CASE WHEN m.date>unixepoch()-86400 THEN m.code ELSE '' END
   FROM messages m JOIN accounts a ON a.id=m.account_id";
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
     Ok(Row {
@@ -387,6 +400,8 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
         unread: r.get(7)?,
         label: r.get(8)?,
         color: r.get(9)?,
+        spam: r.get(10)?,
+        code: r.get(11)?,
     })
 }
 
@@ -405,6 +420,7 @@ struct InboxQuery {
     acc: Option<String>,
     q: Option<String>,
     before: Option<String>,
+    spam: Option<String>,
 }
 
 async fn inbox(State(app): State<App>, me: Me, Query(p): Query<InboxQuery>) -> Res {
@@ -414,7 +430,9 @@ async fn inbox(State(app): State<App>, me: Me, Query(p): Query<InboxQuery>) -> R
         let (d, i) = b.split_once('-')?;
         Some((d.parse::<i64>().ok()?, i.parse::<i64>().ok()?))
     });
-    let mut sql = format!("{ROW} WHERE {}", me.scope("m.account_id"));
+    let spam = p.spam.is_some();
+    let folder = if spam { "m.uid<0" } else { "m.uid>0" };
+    let mut sql = format!("{ROW} WHERE {folder} AND {}", me.scope("m.account_id"));
     let mut args = vec![Value::from(me.id)];
     if let Some(a) = acc {
         args.push(a.into());
@@ -448,7 +466,7 @@ async fn inbox(State(app): State<App>, me: Me, Query(p): Query<InboxQuery>) -> R
     let next = rows.last().filter(|_| more).map(|r| format!("{}-{}", r.date, r.id));
     Ok(show(views::inbox(
         &me,
-        Inbox { accounts: &accounts, rows: &rows, acc, q: &q, paged: before.is_some(), next },
+        Inbox { accounts: &accounts, rows: &rows, acc, spam, q: &q, paged: before.is_some(), next },
     )))
 }
 
@@ -461,12 +479,7 @@ async fn load_raw(app: &App, me: &Me, id: i64) -> Res<Vec<u8>> {
     app.db.call(move |c| Ok(c.query_row(&sql, [id], |r| r.get(0)).optional()?)).await?.ok_or(NOT_FOUND)
 }
 
-#[derive(serde::Deserialize)]
-struct Images {
-    images: Option<String>,
-}
-
-async fn read(State(app): State<App>, me: Me, Path(id): Path<i64>, Query(i): Query<Images>) -> Res {
+async fn read(State(app): State<App>, me: Me, Path(id): Path<i64>) -> Res {
     let raw = load_raw(&app, &me, id).await?;
     let uid = me.id;
     let row = app
@@ -481,30 +494,27 @@ async fn read(State(app): State<App>, me: Me, Path(id): Path<i64>, Query(i): Que
         })
         .await?
         .ok_or(NOT_FOUND)?;
-    let (to, files, remote) = tokio::task::spawn_blocking(move || match mail::parse(&raw) {
-        Some(m) => (mail::recipients(&m), mail::attachments(&m), mail::has_remote(&mail::body_html(&m))),
+    let (to, files) = tokio::task::spawn_blocking(move || match mail::parse(&raw) {
+        Some(m) => (mail::recipients(&m), mail::attachments(&m)),
         None => Default::default(),
     })
     .await?;
-    let images = i.images.is_some();
-    Ok(show(views::read(&me, Reading { row: &row, to: &to, files: &files, remote, images })))
+    Ok(show(views::read(&me, Reading { row: &row, to: &to, files: &files })))
 }
 
-async fn body(State(app): State<App>, me: Me, Path(id): Path<i64>, Query(i): Query<Images>) -> Res {
+async fn body(State(app): State<App>, me: Me, Path(id): Path<i64>) -> Res {
     let raw = load_raw(&app, &me, id).await?;
     let html =
         tokio::task::spawn_blocking(move || mail::parse(&raw).map(|m| mail::body_html(&m)).unwrap_or_default()).await?;
-    let img = if i.images.is_some() { "data: https: http:" } else { "data:" };
-    let csp = format!(
-        "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; \
-         img-src {img}; form-action 'none'; frame-ancestors 'self'"
-    );
+    // Gambar dari luar sengaja dimuat; skrip, form, dan sumber lain tetap ditolak.
+    let csp = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; \
+         img-src data: https: http:; form-action 'none'; frame-ancestors 'self'";
     let doc = format!(
         "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><base target=\"_blank\">\
          <style>body{{margin:16px;background:#fff;color:#1a2220;font:15px/1.5 system-ui,sans-serif;overflow-wrap:break-word}}\
          img{{max-width:100%}}pre{{white-space:pre-wrap;font:inherit;margin:0}}</style>{html}"
     );
-    Ok(([(header::CONTENT_SECURITY_POLICY, csp), (header::REFERRER_POLICY, "no-referrer".into())], Html(doc))
+    Ok(([(header::CONTENT_SECURITY_POLICY, csp), (header::REFERRER_POLICY, "no-referrer")], Html(doc))
         .into_response())
 }
 
@@ -566,7 +576,7 @@ pub struct AccountRow {
 fn list_accounts(c: &Connection, uid: i64, scope: &str) -> Result<Vec<AccountRow>, Error> {
     let sql = format!(
         "SELECT a.id,a.email,a.label,a.color,a.paused,a.status,a.error,a.synced,
-         (SELECT count(*) FROM messages m WHERE m.account_id=a.id AND m.seen=0
+         (SELECT count(*) FROM messages m WHERE m.account_id=a.id AND m.uid>0 AND m.seen=0
            AND NOT EXISTS(SELECT 1 FROM reads r WHERE r.user_id=?1 AND r.message_id=m.id))
          FROM accounts a WHERE {scope} ORDER BY a.label COLLATE NOCASE"
     );
@@ -590,7 +600,7 @@ fn list_accounts(c: &Connection, uid: i64, scope: &str) -> Result<Vec<AccountRow
 async fn accounts_page(app: &App, me: &Me, ok: Option<&str>, error: Option<&str>, email: &str) -> Res {
     let uid = me.id;
     let list = app.db.call(move |c| list_accounts(c, uid, "1")).await?;
-    Ok(show(views::accounts(me, &list, ok, error, email)))
+    Ok(show(views::accounts(me, &list, ok, error, email, app.temporary_data)))
 }
 async fn accounts(State(app): State<App>, Admin(me): Admin, Query(n): Query<Note>) -> Res {
     accounts_page(&app, &me, n.text(), None, "").await

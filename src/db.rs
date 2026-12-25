@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS messages(
   id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   uid INTEGER NOT NULL, date INTEGER NOT NULL, from_name TEXT NOT NULL, from_addr TEXT NOT NULL,
   subject TEXT NOT NULL, preview TEXT NOT NULL, attachments INTEGER NOT NULL, seen INTEGER NOT NULL,
+  -- uid negatif = folder Spam, yang di IMAP punya penomoran sendiri.
   UNIQUE(account_id, uid));
 CREATE INDEX IF NOT EXISTS messages_date ON messages(date DESC, id DESC);
 CREATE INDEX IF NOT EXISTS messages_account ON messages(account_id, date DESC, id DESC);
@@ -63,6 +64,16 @@ impl Db {
              PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;",
         )?;
         c.execute_batch(SCHEMA)?;
+        // Kolom yang ditambah setelah rilis pertama; database lama tetap terpakai.
+        for (table, column, def) in [
+            ("messages", "code", "TEXT NOT NULL DEFAULT ''"),
+            ("accounts", "spam_validity", "INTEGER"),
+        ] {
+            let sql = "SELECT 1 FROM pragma_table_info(?) WHERE name=?";
+            if !c.prepare(sql)?.exists([table, column])? {
+                c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {def}"))?;
+            }
+        }
         Ok(Self(Arc::new(Mutex::new(c))))
     }
 
@@ -73,5 +84,56 @@ impl Db {
     ) -> Result<T, Error> {
         let db = self.0.clone();
         tokio::task::spawn_blocking(move || f(&mut db.lock().unwrap_or_else(|e| e.into_inner()))).await?
+    }
+}
+
+/// Memeriksa apakah folder data ikut hilang saat container diganti. `mountinfo` = /proc/self/mountinfo.
+pub fn data_is_temporary(mountinfo: &str, data: &Path, in_container: bool) -> bool {
+    // Kolom ke-4 adalah asal mount, kolom ke-5 tujuannya. Yang terakhir menang bila bertumpuk.
+    let source = mountinfo.lines().filter_map(|l| {
+        let mut f = l.split(' ').skip(3);
+        let (root, target) = (f.next()?, f.next()?);
+        (Path::new(target) == data).then_some(root)
+    });
+    match source.last() {
+        None => in_container,
+        // Volume tanpa nama dari instruksi VOLUME: Docker menamainya dengan 64 digit hex.
+        Some(root) => root
+            .strip_suffix("/_data")
+            .and_then(|r| r.rsplit('/').next())
+            .is_some_and(|n| n.len() == 64 && n.bytes().all(|b| b.is_ascii_hexdigit())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_temporary_data() {
+        let d = Path::new("/data");
+        let line = |n: &str| format!("1 2 8:1 / / rw - ext4 x rw\n3 1 8:1 /var/lib/docker/volumes/{n}/_data /data rw - ext4 x rw");
+        assert!(data_is_temporary(&line(&"a1".repeat(32)), d, true));
+        assert!(!data_is_temporary(&line("afmail-data"), d, true));
+        assert!(!data_is_temporary("3 1 8:1 /srv/afmail /data rw - ext4 x rw", d, true));
+        assert!(data_is_temporary("1 2 0:5 / / rw - overlay x rw", d, true));
+        assert!(!data_is_temporary("1 2 8:1 / / rw - ext4 x rw", d, false));
+    }
+
+    #[test]
+    fn upgrades_first_release_database() {
+        let p = std::env::temp_dir().join(format!("afmail-mig-{}.db", crate::auth::token()));
+        Db::open(&p).unwrap();
+        Connection::open(&p)
+            .unwrap()
+            .execute_batch("ALTER TABLE messages DROP COLUMN code; ALTER TABLE accounts DROP COLUMN spam_validity;")
+            .unwrap();
+        for _ in 0..2 {
+            let db = Db::open(&p).unwrap();
+            db.0.lock().unwrap().execute_batch("SELECT code FROM messages; SELECT spam_validity FROM accounts;").unwrap();
+        }
+        for ext in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{ext}", p.display()));
+        }
     }
 }

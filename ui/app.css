@@ -117,9 +117,11 @@
   .mails { overflow: hidden; padding: 0.4rem; }
   .mails li + li { border-top: 1px solid var(--hair); }
   /* Baris di luar layar tidak digambar sampai mendekat. */
-  .mails li { content-visibility: auto; contain-intrinsic-size: auto 3.5rem; }
+  .mails li { display: flex; align-items: center; content-visibility: auto; contain-intrinsic-size: auto 3.5rem; }
+  .mails .code { margin-right: 0.6rem; }
+  .code span { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
   .mails a {
-    display: grid; grid-template-columns: auto 11rem minmax(0, 1fr) auto auto auto; gap: 0.9rem; align-items: center;
+    flex: 1; min-width: 0; display: grid; grid-template-columns: auto 11rem minmax(0, 1fr) auto auto auto; gap: 0.9rem; align-items: center;
     padding: 0.55rem 0.8rem; border-radius: 1.3rem; transition: background-color 0.15s;
   }
   .mails a:hover { background: var(--hover); }

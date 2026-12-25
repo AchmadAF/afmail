@@ -60,6 +60,8 @@ pub struct State {
     pub db: db::Db,
     pub sync: sync::Manager,
     pub limiter: auth::Limiter,
+    /// Folder data tidak dipasangi volume permanen.
+    pub temporary_data: bool,
 }
 pub type App = Arc<State>;
 
@@ -98,7 +100,13 @@ async fn run() -> Result<(), Error> {
     }
 
     let bind = cfg.bind;
-    let app: App = Arc::new(State { cfg, db, sync: Default::default(), limiter: Default::default() });
+    let mounts = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let temporary_data = db::data_is_temporary(&mounts, &cfg.data, std::path::Path::new("/.dockerenv").exists());
+    if temporary_data {
+        eprintln!("PERINGATAN: {} bukan volume permanen; semua data hilang saat deploy berikutnya", cfg.data.display());
+    }
+    let app: App =
+        Arc::new(State { cfg, db, sync: Default::default(), limiter: Default::default(), temporary_data });
     sync::start_all(&app).await?;
     let listener = tokio::net::TcpListener::bind(bind).await?;
     println!("afmail berjalan di {bind}");

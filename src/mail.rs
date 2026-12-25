@@ -10,6 +10,8 @@ pub struct Summary {
     pub preview: String,
     pub text: String,
     pub attachments: bool,
+    /// Kode verifikasi yang ditemukan, atau kosong.
+    pub code: String,
 }
 
 pub struct Attachment {
@@ -46,19 +48,109 @@ pub fn summary(raw: &[u8]) -> Summary {
             preview: String::new(),
             text: String::new(),
             attachments: false,
+            code: String::new(),
         };
     };
     let from = m.from();
     let from = from.as_ref().and_then(|f| f.first());
     let text = m.text_bodies().collect::<Vec<_>>().join("\n");
+    let subject = one_line(m.subject().unwrap_or(""), 500);
     Summary {
+        code: find_code(&subject, &text).unwrap_or_default(),
         from_name: one_line(from.as_ref().and_then(|f| f.name()).unwrap_or(""), 200),
         from_addr: one_line(from.as_ref().and_then(|f| f.address()).unwrap_or(""), 300),
-        subject: one_line(m.subject().unwrap_or(""), 500),
+        subject,
         preview: one_line(&text, 180),
         text: cut(&text, 200_000),
         attachments: !attachments(&m).is_empty(),
     }
+}
+
+/// Frasa yang menandai email berisi kode sekali pakai. Kata "kode" saja tidak cukup: ada kode promo dan kode pos.
+const CODE_PHRASES: [&str; 34] = [
+    "otp", "2fa", "passcode", "one-time", "one time", "two-factor", "two-step", "kode verifikasi", "kode keamanan",
+    "kode konfirmasi", "kode masuk", "kode login", "kode akses", "kode otentikasi", "kode autentikasi", "kode aktivasi",
+    "kode rahasia", "kode sekali pakai", "sandi sekali pakai", "kode anda", "kode kamu", "verification code",
+    "security code", "confirmation code", "login code", "log-in code", "sign-in code", "sign in code", "access code",
+    "authentication code", "activation code", "your code", "single-use code", "verify your",
+];
+
+fn phrase_positions(low: &str) -> Vec<usize> {
+    let word = |b: Option<&u8>| b.is_some_and(u8::is_ascii_alphanumeric);
+    let bytes = low.as_bytes();
+    let mut v: Vec<usize> = CODE_PHRASES
+        .iter()
+        .flat_map(|p| low.match_indices(p).map(|(i, p)| (i, i + p.len())))
+        .filter(|&(a, b)| !(a > 0 && word(bytes.get(a - 1))) && !word(bytes.get(b)))
+        .map(|(a, _)| a)
+        .collect();
+    // "123456 is your Facebook code"
+    v.extend(low.match_indices("is your ").filter(|(i, _)| {
+        low[*i..].char_indices().take(60).any(|(j, _)| low[i + j..].starts_with(" code"))
+    }).map(|(i, _)| i));
+    v
+}
+
+/// Mencari kode verifikasi: angka 4-8 digit (boleh 123-456 atau 123 456) atau campuran huruf besar dan angka,
+/// yang letaknya paling dekat dengan salah satu frasa di atas.
+fn find_code(subject: &str, text: &str) -> Option<String> {
+    let all = format!("{subject}\n{}", cut(text, 4000));
+    let low = all.to_ascii_lowercase();
+    let phrases = phrase_positions(&low);
+    if phrases.is_empty() {
+        return None;
+    }
+    let b = all.as_bytes();
+    let mut best: Option<(usize, String)> = None;
+    let mut i = 0;
+    while i < b.len() {
+        if !b[i].is_ascii_alphanumeric() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < b.len() && b[i].is_ascii_alphanumeric() {
+            i += 1;
+        }
+        let mut code = all[start..i].to_string();
+        let mut end = i;
+        let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+        // Kelompok tiga angka: 123-456 atau 123 456, tetapi bukan potongan nomor yang lebih panjang.
+        if code.len() == 3 && digits(&code) && matches!(b.get(i), Some(b'-' | b' ')) {
+            let rest: String = all[i + 1..].chars().take_while(char::is_ascii_alphanumeric).collect();
+            if rest.len() == 3 && digits(&rest) {
+                end = i + 4;
+                code += &rest;
+            }
+        }
+        let numeric = digits(&code);
+        let mixed = (6..=8).contains(&code.len())
+            && code.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            && code.bytes().any(|c| c.is_ascii_digit())
+            && code.bytes().any(|c| c.is_ascii_uppercase());
+        if !(numeric && (4..=8).contains(&code.len()) || mixed) {
+            continue;
+        }
+        // Bagian dari URL, nominal, tanggal, nomor telepon, atau pecahan bukan kode.
+        let before = all[..start].chars().next_back().unwrap_or(' ');
+        let after = all[end..].chars().next().unwrap_or(' ');
+        let after2 = all[end..].chars().nth(1).unwrap_or(' ');
+        let google = before == '-' && all[..start].ends_with("G-");
+        let glued = matches!(before, '/' | '=' | '&' | '#' | '%' | '_' | '@' | '$' | '+' | '€' | '£')
+            || matches!(before, '-' | '.' | ',') && !google
+            || matches!(after, '/' | '=' | '&' | '%' | '_' | '@' | '-')
+            || matches!(after, '.' | ',' | ':') && after2.is_ascii_digit();
+        let money = low[..start].trim_end().trim_end_matches('.').ends_with("rp");
+        let year = numeric && code.len() == 4 && (code.starts_with("19") || code.starts_with("20"));
+        if glued || money || year {
+            continue;
+        }
+        let near = phrases.iter().map(|p| p.abs_diff(start)).min().unwrap_or(usize::MAX);
+        if near <= 250 && best.as_ref().is_none_or(|(d, _)| near < *d) {
+            best = Some((near, code));
+        }
+    }
+    best.map(|(_, c)| c)
 }
 
 pub fn parse(raw: &[u8]) -> Option<Message<'_>> {
@@ -174,10 +266,6 @@ pub fn body_html(m: &Message) -> String {
     b.clean(&html).to_string()
 }
 
-pub fn has_remote(clean: &str) -> bool {
-    ["src=\"http", "url(http", "url('http", "url(&quot;http", "url(//"].iter().any(|p| clean.contains(p))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,9 +289,8 @@ mod tests {
     }
 
     #[test]
-    fn detects_remote_images() {
-        assert!(has_remote(&html("<img src='https://t.co/p.gif'>")));
-        assert!(!has_remote(&html("<a href='https://t.co'>x</a>")));
+    fn keeps_remote_images() {
+        assert!(html("<img src='https://t.co/p.gif'>").contains("src=\"https://t.co/p.gif\""));
     }
 
     #[test]
@@ -219,6 +306,32 @@ mod tests {
             Content-Type: text/plain; charset=iso-8859-1\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\ncaf=E9\r\n";
         let s = summary(raw);
         assert_eq!((s.from_name.as_str(), s.subject.as_str(), s.preview.as_str()), ("José", "Haló 😊", "café"));
+    }
+
+    #[test]
+    fn finds_verification_codes() {
+        for (subject, text, want) in [
+            ("Kode OTP 445566", "RAHASIA kode kamu 445566", "445566"),
+            ("Kode verifikasi", "Kode verifikasi Anda adalah 8842. Berlaku sampai 2026.", "8842"),
+            ("G-482913 is your Google verification code", "", "482913"),
+            ("Masuk", "Gunakan kode masuk 123-456 dalam 10 menit", "123456"),
+            ("Login", "Your code: 123 456", "123456"),
+            ("12345 is your Facebook code", "", "12345"),
+            ("Steam", "Here is your access code\n\nK7QF2X\n\nAccount 99887766554", "K7QF2X"),
+            ("Kode OTP", "Transaksi Rp 1500000 di toko. Kode OTP: 771204", "771204"),
+        ] {
+            assert_eq!(find_code(subject, text).as_deref(), Some(want), "{subject} / {text}");
+        }
+        for (subject, text) in [
+            ("Kode promo HEMAT50", "Diskon 500000 sampai 31122026"),
+            ("Alamat", "Kode pos 40123"),
+            ("Invoice 123456", "Total Rp 250.000"),
+            ("Kode verifikasi", "Buka https://a.id/v/123456?x=998877 untuk lanjut"),
+            ("Rapat 2026", "photoshop 123456"),
+            ("Kode OTP é", "tidak ada angka ✅"),
+        ] {
+            assert_eq!(find_code(subject, text), None, "{subject} / {text}");
+        }
     }
 
     #[test]

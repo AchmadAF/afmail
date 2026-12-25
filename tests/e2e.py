@@ -13,6 +13,7 @@ SEARCH_NO = threading.Event()
 class Box:
     def __init__(self, pw):
         self.pw, self.validity, self.msgs, self.next = pw, 1, {}, 1
+        self.spam = None
         self.lock, self.conns, self.version = threading.RLock(), set(), 0
     def add(self, raw, seen=False, days=0):
         with self.lock:
@@ -38,9 +39,10 @@ class Imap(socketserver.StreamRequestHandler):
                 user, pw = re.findall(r'"([^"]*)"', cmd)
                 b = BOXES.get(user)
                 if b and b.pw == pw:
-                    box = b; box.conns.add(self.connection); self.say(f"{tag} OK logged in")
+                    box = home = b; box.conns.add(self.connection); self.say(f"{tag} OK logged in")
                 else: self.say(f"{tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)")
             elif up.startswith("EXAMINE"):
+                box = home.spam if "Sampah" in cmd else home
                 with box.lock:
                     self.say("* FLAGS (\\Seen)"); self.say(f"* {len(box.msgs)} EXISTS"); self.say("* 0 RECENT")
                     self.say(f"* OK [UIDVALIDITY {box.validity}] ok"); self.say(f"{tag} OK [READ-ONLY] done")
@@ -60,6 +62,9 @@ class Imap(socketserver.StreamRequestHandler):
                     else:
                         d = date.strftime("%d-%b-%Y %H:%M:%S +0000")
                         self.say(f'* {uid} FETCH (UID {uid} RFC822.SIZE {len(raw)} INTERNALDATE "{d}")')
+                self.say(f"{tag} OK done")
+            elif up.startswith("LIST"):
+                self.say('* LIST (\\HasNoChildren) "/" "INBOX"'); self.say('* LIST (\\HasNoChildren \\Junk) "/" "[Gmail]/Sampah Spam"')
                 self.say(f"{tag} OK done")
             elif up == "IDLE":
                 self.say("+ idling")
@@ -135,6 +140,8 @@ def main(binary):
     a.add(mail("Promo spesial", "Toko <promo@shop.id>", "teks", files=[("tagihan é.pdf", b"PDFDATA\x00\xff")], inline=png,
         html='<p>Halo</p><script>alert(1)</script><img src="cid:logo@x"><img src="https://track.er/p.gif"><a href="https://shop.id">beli</a>'))
     b.add(mail("Kode OTP 445566", "Bank <otp@bank.id>", "RAHASIA kode kamu 445566"))
+    a.spam, b.spam = Box(""), Box("")
+    a.spam.add(mail("Menang undian", "Penipu <x@spam.xyz>", "klik di sini"))
     imap = Server(("127.0.0.1", 0), Imap); threading.Thread(target=imap.serve_forever, daemon=True).start()
     PORT = free()
     data = tempfile.mkdtemp(prefix="afmail-e2e-")
@@ -179,13 +186,22 @@ def main(binary):
         otp = re.search(r'href="/m/(\d+)"', adm.get("/?q=otp").text)[1]
         ok('class="unread"' in adm.get("/?q=promo").text, "belum dibaca ditandai")
         t = adm.get(f"/m/{promo}").text
-        ok("tagihan é.pdf" in t and "Tampilkan gambar" in t and t.count("/a/") == 1, "halaman baca: lampiran dan blokir gambar")
+        ok("tagihan é.pdf" in t and "diblokir" not in t and t.count("/a/") == 1, "halaman baca: lampiran, tanpa pemberitahuan gambar")
         r = adm.get(f"/m/{promo}/body"); csp = r.getheader("content-security-policy")
-        ok("<script" not in r.text and "data:image/png;base64" in r.text and "sandbox" in csp and "https:" not in csp, "isi email bersih, gambar cid tampil, gambar luar diblokir")
-        ok("https:" in adm.get(f"/m/{promo}/body?images=1").getheader("content-security-policy"), "gambar luar setelah diizinkan")
+        ok("<script" not in r.text and "data:image/png;base64" in r.text and "sandbox" in csp and "default-src 'none'" in csp, "isi email bersih dan gambar cid tampil")
+        ok("https://track.er/p.gif" in r.text and "img-src data: https: http:;" in csp, "gambar luar langsung tampil")
         link = re.search(r'href="(/m/\d+/a/\d+)"', t)[1]; r = adm.get(link)
         ok(r.data == b"PDFDATA\x00\xff" and "attachment" in r.getheader("content-disposition"), "unduh lampiran")
         ok('class="unread"' not in adm.get("/?q=promo").text, "sudah dibaca secara lokal")
+
+        # kode verifikasi, spam, pasang di HP
+        ok('data-copy="445566"' in adm.get("/?q=otp").text and "data-copy" not in adm.get("/?q=promo").text, "kode OTP tampil di daftar")
+        until(lambda: "Menang undian" in adm.get("/?spam=1").text, "folder Spam dibaca (nama folder dilokalkan)")
+        t = adm.get("/?spam=1").text; ok("Promo" not in t and "Menang" not in adm.get("/").text and "/m/" not in adm.get("/?q=undian").text, "spam terpisah dari inbox")
+        ok("/m/" in adm.get("/?spam=1&q=undian").text and "/m/" not in adm.get("/?spam=1&acc=2").text, "cari dan filter akun di Spam")
+        spam = re.search(r'href="/m/(\d+)"', t)[1]; ok('href="/?spam=1"' in adm.get(f"/m/{spam}").text, "email spam bisa dibuka")
+        r = anon.get("/manifest.webmanifest"); icons = re.findall(r'"src":"([^"]+)"', r.text)
+        ok(r.status == 200 and len(icons) == 2 and all(anon.get(i).data[:4] == b"\x89PNG" for i in icons), "manifest dan ikon untuk dipasang di HP")
 
         # hak akses
         ok(adm.post("/users", {"username": "sari", "password": "password-sari", "role": "user"}).status == 303, "user dibuat")
@@ -196,6 +212,7 @@ def main(binary):
         ok(grant([1]).status == 303, "akses akun A diberikan")
         t = usr.get("/").text; ok("Promo" in t and "OTP" not in t and "toko@gmail.com" not in t, "user hanya melihat akun A")
         ok("/m/" not in usr.get("/?acc=2").text and "/m/" not in usr.get("/?q=445566").text, "filter dan pencarian tidak membocorkan akun B")
+        b.spam.add(mail("Spam milik B", "x@spam.xyz")); ok("Menang" in usr.get("/?spam=1").text and "/m/" not in usr.get("/?spam=1&acc=2").text, "Spam mengikuti hak akses mailbox")
         for p in [f"/m/{otp}", f"/m/{otp}/body", f"/m/{otp}/a/0"]: ok(usr.get(p).status == 404, f"user ditolak: {p}")
         ok(usr.get(f"/m/{promo}").status == 200, "user membuka email akun A")
         for p in ["/accounts", "/users"]: ok(usr.get(p).status == 403, f"user ditolak: GET {p}")
@@ -267,7 +284,7 @@ def main(binary):
         until(lambda: "Tersambung" in adm.get("/accounts").text, "tersambung lagi")
 
         verbs = {re.sub(r"[\d,]+", "N", re.sub(r"SINCE \S+", "SINCE D", c)) for c in COMMANDS}; print("perintah IMAP:", sorted(verbs))
-        ok(verbs <= {"LOGIN", "EXAMINE", "IDLE", "DONE", "LOGOUT", "UID SEARCH SINCE D", "UID SEARCH SINCE D UNSEEN", "UID FETCH N (UID RFCN.SIZE INTERNALDATE)", "UID FETCH N (UID BODY.PEEK[])"}, "hanya perintah baca; status belum dibaca di Gmail tidak tersentuh")
+        ok(verbs <= {"LOGIN", "LIST", "EXAMINE", "IDLE", "DONE", "LOGOUT", "UID SEARCH SINCE D", "UID SEARCH SINCE D UNSEEN", "UID FETCH N (UID RFCN.SIZE INTERNALDATE)", "UID FETCH N (UID BODY.PEEK[])"}, "hanya perintah baca; status belum dibaca di Gmail tidak tersentuh")
         print(f"\n{passed} pemeriksaan lulus")
         if os.environ.get("KEEP"): print(f"http://127.0.0.1:{PORT} admin / password-admin", flush=True); time.sleep(int(os.environ["KEEP"]))
     except BaseException:
