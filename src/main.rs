@@ -1,3 +1,4 @@
+mod alias;
 mod auth;
 mod db;
 mod mail;

@@ -6,9 +6,10 @@ document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copy]");
   if (!b) return;
   const text = b.querySelector("span");
+  const label = (b.dataset.label ??= text.textContent);
   try { await navigator.clipboard.writeText(b.dataset.copy); text.textContent = "Tersalin"; }
   catch { text.textContent = "Gagal menyalin"; }
-  setTimeout(() => { text.textContent = b.dataset.copy; }, 1500);
+  setTimeout(() => { text.textContent = label; }, 1500);
 });
 const auto = document.querySelector("[data-autoopen]");
 if (auto) document.getElementById(auto.dataset.autoopen).showModal();

@@ -19,6 +19,7 @@ fn icon(name: &str) -> Markup {
         "search" => "M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16M21 21l-4.3-4.3",
         "clip" => "m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48",
         "copy" => "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2",
+        "shuffle" => "m18 14 4 4-4 4M18 2l4 4-4 4M2 18h2a4 4 0 0 0 3.3-1.7l5.4-8.6A4 4 0 0 1 16 6h6M2 6h2a4 4 0 0 1 3.6 2.2M22 18h-6a4 4 0 0 1-3.3-1.8",
         "spam" => "M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86zM12 8v4M12 16h.01",
         "back" => "m12 19-7-7 7-7M19 12H5",
         _ => "",
@@ -151,6 +152,7 @@ pub fn page(me: &Me, title: &str, tab: &str, body: Markup) -> Markup {
                 }
                 nav class="tabs-glass" aria-label="Menu utama" {
                     (link("/", "Inbox", "inbox", "inbox"))
+                    (link("/generator", "Generator", "generator", "shuffle"))
                     @if me.admin { (link("/accounts", "Akun", "accounts", "at")) (link("/users", "User", "users", "users")) }
                     (link("/password", "Password", "password", "key"))
                 }
@@ -510,6 +512,66 @@ pub fn password(me: &Me, ok: Option<&str>, error: Option<&str>) -> Markup {
                 (field("Password baru (minimal 10 karakter)", html! { input class="input" type="password" name="new" autocomplete="new-password" minlength="10" required; }))
                 div class="mt-2" { button class="btn btn-primary" { "Simpan" } }
             } }
+        }
+    })
+}
+
+pub struct Generator<'a> {
+    pub accounts: &'a [AccountRow],
+    pub acc: Option<i64>,
+    pub plus: bool,
+    pub tag: &'a str,
+    pub n: usize,
+    pub email: Option<&'a str>,
+    pub made: Option<&'a [String]>,
+}
+
+pub fn generator(me: &Me, v: Generator) -> Markup {
+    page(me, "Generator", "generator", html! {
+        main class="narrow" {
+            h1 { "Generator alamat" }
+            @if v.accounts.is_empty() {
+                div class="lg px-6 py-14 text-center" { p { "Belum ada akun Gmail yang bisa dipakai." } }
+            } @else {
+                form class="lg panel generator" method="get" action="/generator" {
+                    (field("Akun Gmail", html! { select class="select" name="acc" {
+                        @for a in v.accounts { option value=(a.id) selected[v.acc == Some(a.id)] {
+                            (a.email) @if a.label != a.email { " (" (a.label) ")" }
+                        } }
+                    } }))
+                    fieldset class="choices" {
+                        legend class="sr-only" { "Jenis" }
+                        label { input class="radio" type="radio" name="mode" value="dot" checked[!v.plus];
+                            span { b { "Dot trick" } small class="muted" { "bu.di@gmail.com" } } }
+                        label { input class="radio" type="radio" name="mode" value="plus" checked[v.plus];
+                            span { b { "Plus trick" } small class="muted" { "budi+toko@gmail.com" } } }
+                    }
+                    div class="tag" { (field("Kata setelah tanda plus (kosongkan untuk acak)", html! {
+                        input class="input" name="tag" value=(v.tag) maxlength="24" autocomplete="off" autocapitalize="none" placeholder="toko";
+                    })) }
+                    (field("Jumlah (maksimal 100)", html! { input class="input" type="number" name="n" min="1" max="100" value=(v.n) required; }))
+                    div class="mt-2" { button class="btn btn-primary" { "Generate" } }
+                }
+            }
+            @if let (Some(made), Some(email)) = (v.made, v.email) {
+                section class="lg panel grid gap-3" aria-label="Hasil" {
+                    @if made.is_empty() {
+                        p { @if crate::alias::dots_work(email) { "Nama alamat ini terlalu pendek untuk diberi titik. Pakai plus trick." }
+                            @else { "Dot trick hanya berlaku untuk alamat @gmail.com. Pakai plus trick untuk " (email) "." } }
+                    } @else {
+                        div class="flex flex-wrap items-center justify-between gap-3" {
+                            div { h2 { (made.len()) " alamat" } p class="muted text-sm" { "Semua email ke alamat ini masuk ke " (email) "." } }
+                            button type="button" class="btn btn-sm btn-glass" data-copy=(made.join("\n")) { (icon("copy")) span { "Salin semua" } }
+                        }
+                        @if !v.plus && made.len() < v.n {
+                            p class="muted text-sm" { "Alamat ini hanya punya " (crate::alias::dot_total(email)) " variasi titik." }
+                        }
+                        ul class="made" { @for a in made { li {
+                            button type="button" data-copy=(a) aria-label=(format!("Salin {a}")) { span { (a) } (icon("copy")) }
+                        } } }
+                    }
+                }
+            }
         }
     })
 }

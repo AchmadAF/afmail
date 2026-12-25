@@ -1,5 +1,5 @@
 use crate::{
-    App, Error, auth, db, mail, sync,
+    App, Error, alias, auth, db, mail, sync,
     views::{self, Inbox, Reading},
 };
 use axum::{
@@ -198,6 +198,7 @@ pub fn router(app: App) -> Router {
         .route("/m/{id}/body", get(body))
         .route("/m/{id}/a/{n}", get(attachment))
         .route("/events", get(events))
+        .route("/generator", get(generator))
         .route("/login", get(login_form).post(login))
         .route("/logout", post(logout))
         .route("/password", get(password_form).post(password))
@@ -557,6 +558,32 @@ async fn events(State(app): State<App>, me: Me) -> impl IntoResponse {
         }
     });
     ([("x-accel-buffering", "no")], Sse::new(stream))
+}
+
+// ---------- generator alamat ----------
+
+#[derive(serde::Deserialize)]
+struct GeneratorQuery {
+    acc: Option<String>,
+    mode: Option<String>,
+    tag: Option<String>,
+    n: Option<String>,
+}
+
+async fn generator(State(app): State<App>, me: Me, Query(p): Query<GeneratorQuery>) -> Res {
+    let (uid, scope) = (me.id, me.scope("a.id"));
+    let accounts = app.db.call(move |c| list_accounts(c, uid, &scope)).await?;
+    let n = p.n.and_then(|n| n.parse().ok()).unwrap_or(10_usize).clamp(1, alias::MAX);
+    let tag = alias::clean_tag(p.tag.as_deref().unwrap_or(""));
+    let plus = p.mode.as_deref() == Some("plus");
+    let acc = p.acc.and_then(|a| a.parse::<i64>().ok());
+    // Dicari di daftar yang sudah dibatasi hak akses, jadi id mailbox lain tidak menghasilkan apa pun.
+    let email = accounts.iter().find(|a| Some(a.id) == acc).map(|a| a.email.clone());
+    let made = email.as_deref().map(|e| if plus { alias::plus(e, &tag, n) } else { alias::dots(e, n) });
+    Ok(show(views::generator(
+        &me,
+        views::Generator { accounts: &accounts, acc, plus, tag: &tag, n, email: email.as_deref(), made: made.as_deref() },
+    )))
 }
 
 // ---------- akun Gmail (admin) ----------

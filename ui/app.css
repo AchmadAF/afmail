@@ -135,6 +135,17 @@
   .mails time { font-variant-numeric: tabular-nums; }
   .unread .from, .unread .subject, .unread time { font-weight: 700; color: var(--color-base-content); }
 
+  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.6rem; margin: 0.4rem 0; }
+  .choices label { display: flex; align-items: center; gap: 0.8rem; padding: 0.75rem 0.95rem; border-radius: var(--radius-field); background: var(--fill); cursor: pointer; }
+  .choices label:has(:checked) { background: var(--hover); box-shadow: inset 0 0 0 1px var(--rim); }
+  .choices b, .choices small { display: block; }
+  .generator:not(:has([value="plus"]:checked)) .tag { display: none; }
+  .made { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.35rem; }
+  .made button { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%; padding: 0.5rem 0.8rem; border-radius: 0.8rem; text-align: left; cursor: pointer; }
+  .made button:hover { background: var(--hover); }
+  .made span { min-width: 0; overflow-wrap: anywhere; }
+  .made svg { flex: none; opacity: 0.6; }
+
   .wide { max-width: 68rem !important; }
   .narrow { max-width: 44rem; margin: 0 auto; padding: 1.75rem 1rem 3rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .panel { padding: 1.4rem; }
@@ -157,7 +168,7 @@
       -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%);
       box-shadow: inset 0 1px 0 var(--rim), inset 0 0 0 1px var(--rim-dim), 0 10px 30px var(--lift);
     }
-    .tabs-glass a { flex-direction: column; gap: 0.1rem; min-width: 4.3rem; padding: 0.4rem 0.6rem; font-size: 0.75rem; }
+    .tabs-glass a { flex-direction: column; gap: 0.1rem; min-width: 3.7rem; padding: 0.4rem 0.45rem; font-size: 0.72rem; }
     .layout { grid-template-columns: minmax(0, 1fr); padding: 0.75rem; }
     .side { position: relative; top: 0; display: flex; gap: 0.25rem; overflow-x: auto; max-height: none; padding: 0.4rem; border-radius: 1.5rem; }
     .box { flex: none; max-width: 14rem; }

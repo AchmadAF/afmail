@@ -203,6 +203,12 @@ def main(binary):
         r = anon.get("/manifest.webmanifest"); icons = re.findall(r'"src":"([^"]+)"', r.text)
         ok(r.status == 200 and len(icons) == 2 and all(anon.get(i).data[:4] == b"\x89PNG" for i in icons), "manifest dan ikon untuk dipasang di HP")
 
+        # generator
+        t = adm.get("/generator?acc=1&mode=dot&n=100").text; got = re.findall(r'aria-label="Salin ([^"]+)"', t)
+        ok(len(got) == len(set(got)) == 7 and all(g.replace(".", "") == "budi@gmailcom" for g in got), "dot trick")
+        t = adm.get("/generator?acc=2&mode=plus&n=3&tag=Promo").text; ok(all(f"toko+promo{i}@gmail.com" in t for i in (1, 2, 3)), "plus trick")
+        ok(adm.get("/generator?acc=x&mode=%3Cb%3E&n=-1&tag=%3Cscript%3E").status == 200 and anon.get("/generator").status == 303, "generator: masukan aneh dan tanpa login")
+
         # hak akses
         ok(adm.post("/users", {"username": "sari", "password": "password-sari", "role": "user"}).status == 303, "user dibuat")
         ok(usr.login("sari", "password-sari").status == 303, "user login")
@@ -213,6 +219,7 @@ def main(binary):
         t = usr.get("/").text; ok("Promo" in t and "OTP" not in t and "toko@gmail.com" not in t, "user hanya melihat akun A")
         ok("/m/" not in usr.get("/?acc=2").text and "/m/" not in usr.get("/?q=445566").text, "filter dan pencarian tidak membocorkan akun B")
         b.spam.add(mail("Spam milik B", "x@spam.xyz")); ok("Menang" in usr.get("/?spam=1").text and "/m/" not in usr.get("/?spam=1&acc=2").text, "Spam mengikuti hak akses mailbox")
+        ok("budi+x@" in usr.get("/generator?acc=1&mode=plus&n=1&tag=x").text and "toko" not in usr.get("/generator?acc=2&mode=plus&n=1&tag=x").text.replace('placeholder="toko"', "").replace("budi+toko@", ""), "generator mengikuti hak akses mailbox")
         for p in [f"/m/{otp}", f"/m/{otp}/body", f"/m/{otp}/a/0"]: ok(usr.get(p).status == 404, f"user ditolak: {p}")
         ok(usr.get(f"/m/{promo}").status == 200, "user membuka email akun A")
         for p in ["/accounts", "/users"]: ok(usr.get(p).status == 403, f"user ditolak: GET {p}")

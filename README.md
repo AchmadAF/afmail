@@ -60,6 +60,8 @@ keamanan dari Google dan setujui aktivitasnya, lalu coba lagi.
 - Diambil: INBOX sejak 30 hari sebelum akun ditambahkan, lalu semua email baru. Salinan ini terus bertambah.
 - Folder Spam ikut disalin dan diperiksa tiap sekitar 5 menit. Bila tidak muncul, nyalakan **Show in IMAP** untuk Spam di
   Gmail, Settings > Labels.
+- Menu **Generator** membuat variasi alamat dari akun yang tertaut: dot trick (`bu.di@gmail.com`, khusus @gmail.com) dan
+  plus trick (`budi+toko@gmail.com`). Semuanya masuk ke mailbox yang sama.
 - Kode verifikasi (OTP) dari email 24 jam terakhir tampil di daftar dengan tombol salin.
 - Email yang dihapus atau diarsipkan di Gmail juga hilang dari afmail.
 - Membuka email di afmail hanya menandainya terbaca untuk user itu di afmail.
