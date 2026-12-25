@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: image-${{ github.ref }}
-  # Di main, deploy yang sedang berjalan dibiarkan selesai.
+  # Di main, pengiriman image yang sedang berjalan dibiarkan selesai.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -78,52 +78,3 @@ jobs:
             docker push "$image:$tag"
           done
           echo "Image: \`$image:sha-${GITHUB_SHA::7}\`" >> "$GITHUB_STEP_SUMMARY"
-
-  deploy:
-    needs: image
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    env:
-      LEWAT_TAILSCALE: ${{ secrets.TS_OAUTH_CLIENT_ID != '' && secrets.TS_OAUTH_SECRET != '' }}
-    steps:
-      # Runner masuk ke tailnet sebagai perangkat sementara, supaya panel Dokploy tidak perlu dibuka ke internet.
-      - name: Sambung ke Tailscale
-        if: env.LEWAT_TAILSCALE == 'true'
-        uses: tailscale/github-action@v4
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:ci
-
-      - name: Minta Dokploy menarik image baru
-        env:
-          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
-          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-          DOKPLOY_APP_ID: ${{ secrets.DOKPLOY_APP_ID }}
-        run: |
-          if [ -z "$DOKPLOY_URL" ] || [ -z "$DOKPLOY_API_KEY" ] || [ -z "$DOKPLOY_APP_ID" ]; then
-            echo "::warning::Secret DOKPLOY_* belum lengkap. Image sudah dikirim, tapi deploy otomatis dilewati."
-            exit 0
-          fi
-          url="${DOKPLOY_URL%/}"
-          # Perangkat baru butuh beberapa detik sampai dikenal server di tailnet.
-          for n in $(seq 12); do
-            curl -s -o /dev/null --max-time 5 "$url" && break
-            if [ "$n" = 12 ]; then
-              echo "::error::Panel Dokploy tidak bisa dijangkau. Periksa DOKPLOY_URL, port, dan aturan akses Tailscale."
-              exit 1
-            fi
-            sleep 3
-          done
-          code=$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -X POST "$url/api/application.deploy" \
-            -H "x-api-key: $DOKPLOY_API_KEY" -H "Content-Type: application/json" \
-            -d "{\"applicationId\":\"$DOKPLOY_APP_ID\"}") || code=000
-          case "$code" in
-            2??) echo "Dokploy menerima permintaan deploy (HTTP $code)." ;;
-            401) echo "::error::HTTP 401: DOKPLOY_API_KEY salah."; exit 1 ;;
-            403) echo "::error::HTTP 403: ditolak. API key tidak punya izin, atau Cloudflare memblokir permintaan."; exit 1 ;;
-            400|404) echo "::error::HTTP $code: periksa DOKPLOY_APP_ID dan DOKPLOY_URL."; exit 1 ;;
-            *) echo "::error::HTTP $code dari Dokploy."; exit 1 ;;
-          esac

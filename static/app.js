@@ -1,9 +1,8 @@
-// Filter SVG sebagai backdrop hanya digambar Chromium; browser lain akan kehilangan blur bila dipaksa.
-if (navigator.userAgentData?.brands.some((b) => b.brand === "Chromium")) document.documentElement.classList.add("refract");
-
 for (const b of document.querySelectorAll("[data-open]")) {
   b.addEventListener("click", () => document.getElementById(b.dataset.open).showModal());
 }
+const auto = document.querySelector("[data-autoopen]");
+if (auto) document.getElementById(auto.dataset.autoopen).showModal();
 
 const fmt = (root) => {
   const now = new Date();
@@ -39,7 +38,13 @@ if (document.querySelector("[data-live]")) {
       if (again) { again = false; schedule(); }
     }
   };
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(refresh, 400); };
+  // Tab yang tidak dilihat tidak perlu memuat ulang; dikejar saat dibuka lagi.
+  let stale = false;
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && stale) { stale = false; schedule(); } });
+  const schedule = () => {
+    if (document.hidden) { stale = true; return; }
+    clearTimeout(timer); timer = setTimeout(refresh, 400);
+  };
   const es = new EventSource("/events");
   let opened = false;
   es.addEventListener("mail", schedule);

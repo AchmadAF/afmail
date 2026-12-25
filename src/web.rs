@@ -188,8 +188,9 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
 }
 
 pub fn router(app: App) -> Router {
+    // URL-nya memuat penanda isi (views::asset), jadi aman disimpan browser selamanya.
     let asset = |mime: &'static str, body: &'static str| {
-        get(move || async move { ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-cache")], body) })
+        get(move || async move { ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")], body) })
     };
     Router::new()
         .route("/", get(inbox))

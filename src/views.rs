@@ -35,23 +35,10 @@ fn dot(color: &str) -> Markup {
     html! { span class="orb small" style=(format!("--c:{color}")) aria-hidden="true" {} }
 }
 
-/// Peta pembiasan untuk kelas `.lens` di app.css.
-fn lens() -> Markup {
-    html! {
-        svg width="0" height="0" class="absolute" aria-hidden="true" {
-            filter id="lens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB" {
-                feTurbulence type="fractalNoise" baseFrequency="0.009 0.014" numOctaves="1" seed="7" result="n" {}
-                feGaussianBlur in="n" stdDeviation="2" result="map" {}
-                feDisplacementMap in="SourceGraphic" in2="map" scale="70" xChannelSelector="R" yChannelSelector="G" {}
-            }
-        }
-    }
-}
-
 /// URL dengan penanda isi, supaya cache browser atau CDN tidak menahan tampilan versi lama.
 fn asset(name: &str) -> String {
     static VERSION: LazyLock<String> = LazyLock::new(|| {
-        crate::auth::sha(concat!(include_str!("../static/app.css"), include_str!("../static/app.js")))[..10].to_string()
+        crate::auth::sha(concat!(include_str!("../static/app.css"), include_str!("../static/app.js"), include_str!("../static/icon.svg")))[..10].to_string()
     });
     format!("/static/{name}?v={}", *VERSION)
 }
@@ -64,7 +51,7 @@ fn head(title: &str) -> Markup {
         meta name="color-scheme" content="dark";
         meta name="theme-color" content="#0b0c0f";
         title { (title) " · afmail" }
-        link rel="icon" href="/static/icon.svg";
+        link rel="icon" href=(asset("icon.svg"));
         link rel="stylesheet" href=(asset("app.css"));
         script src=(asset("app.js")) defer {}
     }
@@ -110,9 +97,8 @@ fn confirm(me: &Me, id: &str, action: &str, title: &str, text: &str) -> Markup {
 pub fn login(error: Option<&str>) -> Markup {
     html! {
         (DOCTYPE) html lang="id" { head { (head("Masuk")) } body class="login grid place-items-center p-4" {
-            (lens())
-            main class="lg lens w-full max-w-sm p-8" {
-                img src="/static/icon.svg" alt="" width="56" height="56" class="mb-4";
+            main class="lg w-full max-w-sm p-8" {
+                img src=(asset("icon.svg")) alt="" width="56" height="56" class="mb-4";
                 h1 class="mb-5" { "Masuk ke afmail" }
                 (notice(None, error))
                 form method="post" action="/login" class="grid gap-1" {
@@ -131,10 +117,9 @@ pub fn page(me: &Me, title: &str, tab: &str, body: Markup) -> Markup {
     };
     html! {
         (DOCTYPE) html lang="id" { head { (head(title)) } body {
-            (lens())
-            header class="lg lens bar" {
+            header class="lg float bar" {
                 a href="/" class="flex items-center gap-2 text-lg font-bold tracking-tight" {
-                    img src="/static/icon.svg" alt="" width="26" height="26"; "afmail"
+                    img src=(asset("icon.svg")) alt="" width="26" height="26"; "afmail"
                 }
                 nav class="tabs-glass" aria-label="Menu utama" {
                     (link("/", "Inbox", "inbox", "inbox"))
@@ -321,64 +306,73 @@ pub fn read(me: &Me, v: Reading) -> Markup {
     })
 }
 
-fn more(title: &str, body: Markup) -> Markup {
-    html! { details class="collapse collapse-arrow collapse-glass" { summary class="collapse-title font-semibold" { (title) } div class="collapse-content" { (body) } } }
-}
-
 pub fn accounts(me: &Me, list: &[AccountRow], ok: Option<&str>, error: Option<&str>, email: &str) -> Markup {
+    // `email` terisi berarti tambah akun gagal: dialognya dibuka lagi beserta pesan errornya.
+    let retry = error.is_some() && !email.is_empty();
     page(me, "Akun Gmail", "accounts", html! {
-        main class="narrow" {
-            h1 { "Akun Gmail" }
-            (notice(ok, error))
-            section class="lg panel" {
-                h2 { "Tambah akun" }
+        main class="narrow wide" {
+            div class="flex items-center justify-between gap-3" {
+                h1 { "Akun Gmail" }
+                button type="button" class="btn btn-primary" data-open="add-account" { "Tambah akun" }
+            }
+            (notice(ok, error.filter(|_| !retry)))
+            div class="contents" data-autoopen=[retry.then_some("add-account")] { (dialog("add-account", "Tambah akun", html! {
+                (notice(None, error.filter(|_| retry)))
                 p class="muted my-2 text-sm" { "Aktifkan Verifikasi 2 Langkah di akun Google, lalu buat App Password di "
                     a class="link" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer" { "myaccount.google.com/apppasswords" } "." }
-                form method="post" action="/accounts" {
+                form class="grid gap-1" method="post" action="/accounts" {
                     (csrf(me))
                     (field("Alamat Gmail", html! { input class="input" type="email" name="email" value=(email) autocomplete="off" required; }))
                     (field("App Password (16 huruf)", html! { input class="input" type="password" name="secret" autocomplete="new-password" required; }))
                     (field("Label (opsional)", html! { input class="input" name="label" maxlength="40"; }))
-                    div class="mt-2" { button class="btn btn-primary" { "Tes login dan tambah" } }
+                    button class="btn btn-primary mt-2" { "Tes login dan tambah" }
                 }
-            }
-            @for a in list {
-                @let (class, text) = status(a);
-                section class="lg panel grid gap-3" {
-                    div class="flex items-center gap-3" {
-                        (orb(&a.color, &a.label))
-                        div class="min-w-0" { h2 { (a.label) } @if a.label != a.email { p class="muted text-sm break-all" { (a.email) } } }
-                    }
-                    div class="grid gap-2" data-live=(format!("acc-{}", a.id)) {
-                        p class="flex flex-wrap items-center gap-2 text-sm" {
-                            span class=(format!("status {class}")) aria-hidden="true" {} b { (text) }
-                            @if let Some(t) = a.synced { span class="muted" { "terakhir sinkron " (time(t)) } }
+            })) }
+            @if list.is_empty() {
+                div class="lg px-6 py-14 text-center" { p { "Belum ada akun Gmail." } }
+            } @else { div class="lg" { div class="overflow-x-auto p-2" {
+                table class="table whitespace-nowrap" {
+                    thead { tr { th { "Akun" } th { "Status" } th { "Terakhir sinkron" } th class="text-right" { "Aksi" } } }
+                    tbody { @for a in list {
+                        @let (class, text) = status(a);
+                        tr {
+                            td { div class="flex items-center gap-3" { (dot(&a.color)) div {
+                                div class="font-semibold" { (a.label) }
+                                @if a.label != a.email { div class="muted text-xs" { (a.email) } }
+                            } } }
+                            td data-live=(format!("acc-{}", a.id)) {
+                                span class="inline-flex items-center gap-2" { span class=(format!("status {class}")) aria-hidden="true" {} (text) }
+                                @if !a.paused && !a.error.is_empty() { p class="mt-1 w-64 whitespace-normal break-words text-xs text-error" { (a.error) } }
+                            }
+                            td class="muted" data-live=(format!("sync-{}", a.id)) { @if let Some(t) = a.synced { (time(t)) } @else { "Belum pernah" } }
+                            td {
+                                div class="flex justify-end gap-2" {
+                                    button type="button" class="btn btn-sm btn-glass" data-open=(format!("edit-{}", a.id)) { "Ubah" }
+                                    @if !a.paused { form method="post" action=(format!("/accounts/{}/pause", a.id)) {
+                                        (csrf(me)) input type="hidden" name="paused" value="0"; button class="btn btn-sm btn-glass" { "Sambungkan ulang" }
+                                    } }
+                                    form method="post" action=(format!("/accounts/{}/pause", a.id)) {
+                                        (csrf(me))
+                                        input type="hidden" name="paused" value=(if a.paused { "0" } else { "1" });
+                                        button class="btn btn-sm btn-glass" { (if a.paused { "Lanjutkan" } else { "Jeda" }) }
+                                    }
+                                    (confirm(me, &format!("del-{}", a.id), &format!("/accounts/{}/delete", a.id), &format!("Hapus {}?", a.email),
+                                        "App Password dan salinan email akun ini dihapus dari server. Email di Gmail tidak berubah. Setelah itu, cabut juga App Password-nya di akun Google."))
+                                }
+                                (dialog(&format!("edit-{}", a.id), &format!("Ubah {}", a.label), html! {
+                                    form class="grid gap-1" method="post" action=(format!("/accounts/{}", a.id)) {
+                                        (csrf(me))
+                                        (field("Label", html! { input class="input" name="label" value=(a.label) maxlength="40"; }))
+                                        (field("Warna", html! { input class="input" type="color" name="color" value=(a.color); }))
+                                        (field("App Password baru (kosongkan bila tidak diganti)", html! { input class="input" type="password" name="secret" autocomplete="new-password"; }))
+                                        button class="btn btn-primary mt-2" { "Simpan" }
+                                    }
+                                }))
+                            }
                         }
-                        @if !a.paused && !a.error.is_empty() { p class="alert alert-error break-words" { (a.error) } }
-                    }
-                    (more("Ubah", html! {
-                        form method="post" action=(format!("/accounts/{}", a.id)) {
-                            (csrf(me))
-                            (field("Label", html! { input class="input" name="label" value=(a.label) maxlength="40"; }))
-                            (field("Warna", html! { input class="input" type="color" name="color" value=(a.color); }))
-                            (field("App Password baru (kosongkan bila tidak diganti)", html! { input class="input" type="password" name="secret" autocomplete="new-password"; }))
-                            div class="mt-2" { button class="btn btn-primary" { "Simpan" } }
-                        }
-                    }))
-                    div class="actions" {
-                        form method="post" action=(format!("/accounts/{}/pause", a.id)) {
-                            (csrf(me))
-                            input type="hidden" name="paused" value=(if a.paused { "0" } else { "1" });
-                            button class="btn btn-sm btn-glass" { (if a.paused { "Lanjutkan" } else { "Jeda" }) }
-                        }
-                        @if !a.paused { form method="post" action=(format!("/accounts/{}/pause", a.id)) {
-                            (csrf(me)) input type="hidden" name="paused" value="0"; button class="btn btn-sm btn-glass" { "Sambungkan ulang" }
-                        } }
-                        (confirm(me, &format!("del-{}", a.id), &format!("/accounts/{}/delete", a.id), &format!("Hapus {}?", a.email),
-                            "App Password dan salinan email akun ini dihapus dari server. Email di Gmail tidak berubah. Setelah itu, cabut juga App Password-nya di akun Google."))
-                    }
+                    } }
                 }
-            }
+            } } }
         }
     })
 }

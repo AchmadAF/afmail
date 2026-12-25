@@ -6,7 +6,7 @@ afmail hanya membaca: tidak ada yang dikirim, dihapus, atau ditandai "sudah diba
 ## Alur rilis
 
 Setiap push ke `main` menjalankan `.github/workflows/image.yml` di GitHub Actions: build, semua tes, uji nyala container,
-kirim image ke `ghcr.io/achmadaf/afmail`, lalu minta Dokploy menariknya. Dokploy tidak pernah mem-build.
+lalu kirim image ke `ghcr.io/achmadaf/afmail`. Dokploy tidak pernah mem-build; ia menarik image itu saat kamu menekan **Deploy**.
 Kalau ada tes yang gagal, tidak ada image yang dikirim. Pull request hanya di-build dan diuji.
 
 ## Deploy di Dokploy
@@ -14,9 +14,7 @@ Kalau ada tes yang gagal, tidak ada image yang dikirim. Pull request hanya di-bu
 1. Push ke `main` dan tunggu workflow **Image** selesai, supaya image pertama ada di GHCR.
 2. Di Dokploy buat **Application**, pilih provider **Docker** (bukan GitHub), lalu isi:
    - Docker Image: `ghcr.io/achmadaf/afmail:latest`
-   - Registry URL: `ghcr.io`
-   - Username: `AchmadAF`
-   - Password: GitHub Personal Access Token (classic) yang hanya punya izin `read:packages`
+   - Registry URL, Username, Password: kosongkan, karena image-nya publik
 3. **Environment**:
 
    ```
@@ -33,25 +31,9 @@ Kalau ada tes yang gagal, tidak ada image yang dikirim. Pull request hanya di-bu
 7. Deploy, buka domainnya, login. Setelah itu `AFMAIL_ADMIN_USER` dan `AFMAIL_ADMIN_PASSWORD` boleh dihapus;
    keduanya hanya dipakai saat belum ada user.
 
-### Deploy otomatis
+### Memasang versi baru
 
-Isi tiga secret di GitHub, **Settings > Secrets and variables > Actions**:
-
-- `DOKPLOY_URL`: alamat panel Dokploy, misalnya `https://dokploy.domainmu.com`
-- `DOKPLOY_API_KEY`: dibuat di profil Dokploy, bagian API/CLI
-- `DOKPLOY_APP_ID`: ID aplikasi, terlihat di URL halaman aplikasi di Dokploy (setelah `/application/`)
-
-Tanpa secret ini image tetap dikirim, dan kamu tinggal menekan **Deploy** di Dokploy.
-
-Kalau panel Dokploy ada di balik Cloudflare atau tidak dibuka ke internet, sambungkan lewat Tailscale:
-
-1. Pasang Tailscale di server Dokploy, lalu catat IP-nya: `tailscale ip -4`.
-2. Di admin Tailscale, **Access controls**, tambahkan `"tagOwners": {"tag:ci": ["autogroup:admin"]}`.
-3. Buat OAuth client dengan scope **Auth Keys: Write** dan tag `tag:ci`.
-4. Tambah secret GitHub `TS_OAUTH_CLIENT_ID` dan `TS_OAUTH_SECRET`.
-5. Ubah `DOKPLOY_URL` menjadi `http://<IP Tailscale server>:3000`.
-
-Batasi `tag:ci` di Access controls supaya hanya bisa ke port 3000 server Dokploy.
+Setelah workflow **Image** selesai, tekan **Deploy** di aplikasi afmail di Dokploy. Dokploy menarik `latest` yang terbaru.
 
 ### Kembali ke versi lama
 
