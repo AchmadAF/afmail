@@ -42,7 +42,16 @@ Isi tiga secret di GitHub, **Settings > Secrets and variables > Actions**:
 - `DOKPLOY_APP_ID`: ID aplikasi, terlihat di URL halaman aplikasi di Dokploy (setelah `/application/`)
 
 Tanpa secret ini image tetap dikirim, dan kamu tinggal menekan **Deploy** di Dokploy.
-Panel Dokploy harus bisa dijangkau dari internet; kalau dilindungi login tambahan, kecualikan `/api/application.deploy`.
+
+Kalau panel Dokploy ada di balik Cloudflare atau tidak dibuka ke internet, sambungkan lewat Tailscale:
+
+1. Pasang Tailscale di server Dokploy, lalu catat IP-nya: `tailscale ip -4`.
+2. Di admin Tailscale, **Access controls**, tambahkan `"tagOwners": {"tag:ci": ["autogroup:admin"]}`.
+3. Buat OAuth client dengan scope **Auth Keys: Write** dan tag `tag:ci`.
+4. Tambah secret GitHub `TS_OAUTH_CLIENT_ID` dan `TS_OAUTH_SECRET`.
+5. Ubah `DOKPLOY_URL` menjadi `http://<IP Tailscale server>:3000`.
+
+Batasi `tag:ci` di Access controls supaya hanya bisa ke port 3000 server Dokploy.
 
 ### Kembali ke versi lama
 
