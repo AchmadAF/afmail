@@ -9,18 +9,18 @@
   name: "afmail";
   default: true;
   color-scheme: dark;
-  --color-base-100: oklch(24% 0.03 225);
-  --color-base-200: oklch(19% 0.03 225);
-  --color-base-300: oklch(34% 0.03 225);
-  --color-base-content: oklch(95% 0.012 200);
-  --color-primary: oklch(82% 0.1 195);
-  --color-primary-content: oklch(20% 0.04 210);
+  --color-base-100: oklch(19% 0.006 250);
+  --color-base-200: oklch(15% 0.006 250);
+  --color-base-300: oklch(30% 0.008 250);
+  --color-base-content: oklch(95% 0.004 250);
+  --color-primary: oklch(95% 0.004 250);
+  --color-primary-content: oklch(17% 0.008 250);
   --color-secondary: oklch(78% 0.13 45);
   --color-secondary-content: oklch(22% 0.05 40);
   --color-accent: oklch(78% 0.11 190);
   --color-accent-content: oklch(20% 0.04 200);
-  --color-neutral: oklch(88% 0.02 200);
-  --color-neutral-content: oklch(22% 0.03 225);
+  --color-neutral: oklch(75% 0.008 250);
+  --color-neutral-content: oklch(17% 0.008 250);
   --color-info: oklch(80% 0.1 230);
   --color-info-content: oklch(20% 0.04 230);
   --color-success: oklch(82% 0.14 155);
@@ -30,8 +30,8 @@
   --color-error: oklch(78% 0.13 25);
   --color-error-content: oklch(20% 0.05 25);
   --radius-selector: 1rem;
-  --radius-field: 2rem;
-  --radius-box: 1.75rem;
+  --radius-field: 0.9rem;
+  --radius-box: 1.35rem;
   --border: 1px;
   --depth: 0;
   --noise: 0;
@@ -39,19 +39,16 @@
 
 /* Tampilan selalu gelap, tidak mengikuti pengaturan perangkat. */
 :root {
-  --glass: rgb(16 34 44 / 0.55);
-  --glass-solid: rgb(18 34 43 / 0.97);
-  --dock: rgb(14 32 42 / 0.76);
-  --rim: rgb(255 255 255 / 0.42);
-  --rim-dim: rgb(255 255 255 / 0.06);
-  --lift: rgb(0 0 0 / 0.4);
-  --fill: rgb(255 255 255 / 0.08);
-  --hover: rgb(255 255 255 / 0.09);
-  --sea: #07151d;
-  --sea-1: #0f6b7a;
-  --sea-2: #8a4327;
-  --sea-3: #23478c;
-  --sea-4: #14614f;
+  --glass: rgb(255 255 255 / 0.045);
+  --glass-solid: rgb(24 26 30 / 0.98);
+  --dock: rgb(24 26 31 / 0.72);
+  --rim: rgb(255 255 255 / 0.26);
+  --rim-dim: rgb(255 255 255 / 0.07);
+  --lift: rgb(0 0 0 / 0.35);
+  --fill: rgb(255 255 255 / 0.05);
+  --hover: rgb(255 255 255 / 0.085);
+  --hair: rgb(255 255 255 / 0.07);
+  --sea: #0b0c0f;
 }
 
 @view-transition { navigation: auto; }
@@ -60,14 +57,12 @@
 @layer base {
   html { background: var(--sea); }
   body { min-height: 100dvh; font-family: system-ui, sans-serif; }
-  /* Latar berwarna yang diam; tanpa ini kaca tidak punya apa pun untuk dibiaskan. */
+  /* Cahaya redup yang diam; tanpa ini kaca tidak punya apa pun untuk dibiaskan. */
   body::before {
     content: ""; position: fixed; inset: 0; z-index: -1;
     background:
-      radial-gradient(42rem 34rem at 8% 4%, var(--sea-1), transparent 70%),
-      radial-gradient(38rem 32rem at 96% 16%, var(--sea-2), transparent 70%),
-      radial-gradient(46rem 38rem at 80% 100%, var(--sea-3), transparent 70%),
-      radial-gradient(40rem 32rem at 12% 96%, var(--sea-4), transparent 70%),
+      radial-gradient(60rem 36rem at 18% -8%, rgb(120 150 190 / 0.2), transparent 70%),
+      radial-gradient(52rem 34rem at 92% 106%, rgb(110 125 165 / 0.15), transparent 70%),
       var(--sea);
   }
   h1 { font-size: 1.6rem; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
@@ -79,14 +74,14 @@
   /* Bahan kaca: isi tembus pandang, blur + saturasi, dan tepi yang menangkap cahaya. */
   .lg {
     position: relative;
-    background: linear-gradient(150deg, var(--hover), transparent 45%), var(--glass);
+    background: var(--glass);
     -webkit-backdrop-filter: blur(24px) saturate(180%);
     backdrop-filter: blur(24px) saturate(180%);
-    box-shadow: 0 12px 36px var(--lift), 0 1px 3px var(--lift), inset 0 0 18px var(--rim-dim);
+    box-shadow: 0 8px 28px var(--lift);
     border-radius: var(--radius-box);
   }
   .lg::after {
-    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.25px; pointer-events: none;
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
     background: linear-gradient(145deg, var(--rim), var(--rim-dim) 32%, var(--rim-dim) 66%, var(--rim));
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   }
@@ -104,7 +99,7 @@
   }
   .tabs-glass a:hover { background: var(--fill); }
   .tabs-glass a[aria-current], .box[aria-current] {
-    background: var(--hover); box-shadow: inset 0 1px 0 var(--rim), 0 2px 8px var(--lift);
+    background: var(--hover); box-shadow: inset 0 0 0 1px var(--rim-dim);
   }
 
   .muted { color: color-mix(in oklab, var(--color-base-content) 78%, transparent); }
@@ -121,13 +116,13 @@
 
   .orb {
     display: grid; place-items: center; flex: none; width: 2.35rem; height: 2.35rem; border-radius: 50%;
-    color: #fff; font-weight: 650; text-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
-    box-shadow: inset 0 1.5px 1px rgb(255 255 255 / 0.6), inset 0 -5px 9px rgb(0 0 0 / 0.2), 0 2px 6px var(--lift);
+    font-weight: 600; background: color-mix(in oklab, var(--c) 30%, transparent);
+    color: color-mix(in oklab, var(--c) 35%, white); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 45%, transparent);
   }
-  .orb.small { width: 1.05rem; height: 1.05rem; }
+  .orb.small { width: 0.6rem; height: 0.6rem; background: color-mix(in oklab, var(--c) 80%, white); box-shadow: none; }
 
   .mails { overflow: hidden; padding: 0.4rem; }
-  .mails li + li { border-top: 1px solid color-mix(in oklab, var(--color-base-content) 9%, transparent); }
+  .mails li + li { border-top: 1px solid var(--hair); }
   .mails a {
     display: grid; grid-template-columns: auto 11rem minmax(0, 1fr) auto auto auto; gap: 0.9rem; align-items: center;
     padding: 0.55rem 0.8rem; border-radius: 1.3rem; transition: background-color 0.15s;
@@ -143,7 +138,8 @@
   .mails time { font-variant-numeric: tabular-nums; }
   .unread .from, .unread .subject, .unread time { font-weight: 700; color: var(--color-base-content); }
 
-  .narrow { max-width: 44rem; margin: 0 auto; padding: 1.75rem 1rem 3rem; display: grid; gap: 1rem; }
+  .wide { max-width: 68rem !important; }
+  .narrow { max-width: 44rem; margin: 0 auto; padding: 1.75rem 1rem 3rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .panel { padding: 1.4rem; }
   .panel form { display: grid; gap: 0.35rem; }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -189,17 +185,22 @@
 :root { --fx-noise: none; background: var(--sea); }
 .btn { transition: scale 0.18s, background-color 0.2s, box-shadow 0.2s; }
 .btn:active { scale: 0.96; }
-.btn-glass { background: var(--fill); border-color: var(--rim-dim); box-shadow: inset 0 1px 0 var(--rim), 0 2px 8px var(--lift); }
+.btn-glass { background: var(--fill); border-color: var(--rim-dim); box-shadow: none; }
 .btn-glass:hover { background: var(--hover); }
-.btn-primary, .btn-error { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 4px 14px var(--lift); }
-.input, .select { width: 100%; background-color: var(--fill); border-color: color-mix(in oklab, var(--color-base-content) 45%, transparent); }
+.btn-primary, .btn-error { box-shadow: none; }
+.input, .select { width: 100%; background-color: var(--fill); border-color: color-mix(in oklab, var(--color-base-content) 38%, transparent); }
 .input[type="color"] { width: 6rem; padding: 0.3rem; }
 .input::placeholder, .input input::placeholder { color: color-mix(in oklab, var(--color-base-content) 70%, transparent); opacity: 1; }
 .fieldset-label, .fieldset-legend { color: var(--color-base-content); white-space: normal; }
 .checkbox { border-radius: 0.45rem; }
 .modal-box {
-  background: linear-gradient(150deg, var(--hover), transparent 50%), var(--dock);
+  background: var(--dock);
   -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
   box-shadow: inset 0 1px 0 var(--rim), inset 0 0 0 1px var(--rim-dim), 0 24px 60px rgb(0 0 0 / 0.3);
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .modal-box { background: var(--glass-solid); } }
+.table { --color-base-100: transparent; }
+.table :where(th) { color: color-mix(in oklab, var(--color-base-content) 75%, transparent); font-weight: 550; }
+.table :where(thead tr, tbody tr:not(:last-child)) { border-bottom: 1px solid var(--hair); }
+.table tbody tr:hover { background: var(--fill); }
+.table .modal { white-space: normal; }

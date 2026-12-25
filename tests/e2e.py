@@ -191,7 +191,7 @@ def main(binary):
         ok(adm.post("/users", {"username": "sari", "password": "password-sari", "role": "user"}).status == 303, "user dibuat")
         ok(usr.login("sari", "password-sari").status == 303, "user login")
         ok("belum diberi akses" in usr.get("/").text and "/m/" not in usr.get("/").text, "user baru tidak melihat apa pun")
-        sari = re.search(r'action="/users/(\d+)/password"', adm.get("/users").text.split("<h2>sari")[1])[1]
+        sari = re.search(r'action="/users/(\d+)/password"', adm.get("/users").text.split('id="user-sari"')[1])[1]
         grant = lambda acc: adm.post(f"/users/{sari}", [("role", "user"), ("active", "1"), *(("acc", x) for x in acc)])
         ok(grant([1]).status == 303, "akses akun A diberikan")
         t = usr.get("/").text; ok("Promo" in t and "OTP" not in t and "toko@gmail.com" not in t, "user hanya melihat akun A")

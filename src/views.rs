@@ -1,5 +1,6 @@
 use crate::web::{AccountRow, Me, Row, UserRow};
 use maud::{DOCTYPE, Html as Markup, html};
+use std::sync::LazyLock;
 
 pub fn time(ts: i64) -> Markup {
     let t = chrono::DateTime::from_timestamp(ts, 0).unwrap_or_default();
@@ -28,10 +29,10 @@ fn icon(name: &str) -> Markup {
 
 fn orb(color: &str, name: &str) -> Markup {
     let initial = name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string());
-    html! { span class="orb" style=(format!("background:{color}")) aria-hidden="true" { (initial.unwrap_or_else(|| "?".into())) } }
+    html! { span class="orb" style=(format!("--c:{color}")) aria-hidden="true" { (initial.unwrap_or_else(|| "?".into())) } }
 }
 fn dot(color: &str) -> Markup {
-    html! { span class="orb small" style=(format!("background:{color}")) aria-hidden="true" {} }
+    html! { span class="orb small" style=(format!("--c:{color}")) aria-hidden="true" {} }
 }
 
 /// Peta pembiasan untuk kelas `.lens` di app.css.
@@ -47,22 +48,45 @@ fn lens() -> Markup {
     }
 }
 
+/// URL dengan penanda isi, supaya cache browser atau CDN tidak menahan tampilan versi lama.
+fn asset(name: &str) -> String {
+    static VERSION: LazyLock<String> = LazyLock::new(|| {
+        crate::auth::sha(concat!(include_str!("../static/app.css"), include_str!("../static/app.js")))[..10].to_string()
+    });
+    format!("/static/{name}?v={}", *VERSION)
+}
+
 fn head(title: &str) -> Markup {
     html! {
         meta charset="utf-8";
         meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover";
         meta name="robots" content="noindex";
         meta name="color-scheme" content="dark";
-        meta name="theme-color" content="#07151d";
+        meta name="theme-color" content="#0b0c0f";
         title { (title) " · afmail" }
         link rel="icon" href="/static/icon.svg";
-        link rel="stylesheet" href="/static/app.css";
-        script src="/static/app.js" defer {}
+        link rel="stylesheet" href=(asset("app.css"));
+        script src=(asset("app.js")) defer {}
     }
 }
 
 fn field(label: &str, input: Markup) -> Markup {
     html! { label class="fieldset" { span class="fieldset-label text-sm" { (label) } (input) } }
+}
+
+fn dialog(id: &str, title: &str, body: Markup) -> Markup {
+    html! {
+        dialog id=(id) class="modal modal-bottom sm:modal-middle" aria-labelledby=(format!("{id}-t")) {
+            div class="modal-box" {
+                div class="mb-3 flex items-center justify-between gap-3" {
+                    h2 id=(format!("{id}-t")) { (title) }
+                    form method="dialog" { button class="btn btn-sm btn-glass" { "Tutup" } }
+                }
+                (body)
+            }
+            form method="dialog" class="modal-backdrop" { button { "Tutup" } }
+        }
+    }
 }
 
 /// Tombol pembuka dan dialog konfirmasi untuk tindakan yang tidak bisa dibatalkan.
@@ -374,48 +398,70 @@ pub fn users(me: &Me, list: &[UserRow], accounts: &[AccountRow], ok: Option<&str
             }
         }
     };
+    let mailboxes = |u: &UserRow| -> String {
+        if u.admin || u.all {
+            return "Semua".into();
+        }
+        let names: Vec<&str> = accounts.iter().filter(|a| u.grants.contains(&a.id)).map(|a| a.label.as_str()).collect();
+        match names.len() {
+            0 => "Belum ada".into(),
+            1..=2 => names.join(", "),
+            n => format!("{}, +{} lagi", names[..2].join(", "), n - 2),
+        }
+    };
     page(me, "User", "users", html! {
-        main class="narrow" {
-            h1 { "User" }
+        main class="narrow wide" {
+            div class="flex items-center justify-between gap-3" {
+                h1 { "User" }
+                button type="button" class="btn btn-primary" data-open="add-user" { "Tambah user" }
+            }
             (notice(ok, error))
-            section class="lg panel" {
-                h2 { "Tambah user" }
-                form method="post" action="/users" {
+            (dialog("add-user", "Tambah user", html! {
+                form class="grid gap-1" method="post" action="/users" {
                     (csrf(me))
                     (field("Username", html! { input class="input" name="username" autocomplete="off" autocapitalize="none" required; }))
                     (field("Password awal (minimal 10 karakter)", html! { input class="input" type="password" name="password" autocomplete="new-password" minlength="10" required; }))
                     (role(false)) (access(None))
-                    div class="mt-2" { button class="btn btn-primary" { "Tambah user" } }
+                    button class="btn btn-primary mt-2" { "Tambah user" }
                 }
-            }
-            @for u in list {
-                section class="lg panel grid gap-3" {
-                    div class="flex items-center gap-3" {
-                        (orb(if u.admin { "#c2571a" } else { "#2f7f79" }, &u.username))
-                        div { h2 { (u.username) @if u.id == me.id { span class="muted font-normal" { " (kamu)" } } }
-                            p class="muted text-sm" { (if u.admin { "Admin" } else { "User biasa" }) } }
-                        @if !u.active { span class="badge badge-error ml-auto" { "Nonaktif" } }
-                    }
-                    (more("Ubah role dan akses", html! {
-                        form method="post" action=(format!("/users/{}", u.id)) {
-                            (csrf(me)) (role(u.admin)) (access(Some(u)))
-                            label class="flex items-center gap-3 py-1 text-sm" { input class="toggle toggle-success" type="checkbox" name="active" value="1" checked[u.active]; "Aktif (boleh login)" }
-                            div class="mt-2" { button class="btn btn-primary" { "Simpan" } }
+            }))
+            div class="lg" { div class="overflow-x-auto p-2" {
+                table class="table whitespace-nowrap" {
+                    thead { tr { th { "User" } th { "Role" } th { "Mailbox" } th { "Status" } th class="text-right" { "Aksi" } } }
+                    tbody { @for u in list { tr id=(format!("user-{}", u.username)) {
+                        td class="font-semibold" { (u.username) @if u.id == me.id { span class="muted font-normal" { " (kamu)" } } }
+                        td { (if u.admin { "Admin" } else { "User biasa" }) }
+                        td { (mailboxes(u)) }
+                        td { span class="inline-flex items-center gap-2" {
+                            span class=(if u.active { "status status-success" } else { "status status-error" }) aria-hidden="true" {}
+                            (if u.active { "Aktif" } else { "Nonaktif" })
+                        } }
+                        td {
+                            div class="flex justify-end gap-2" {
+                                button type="button" class="btn btn-sm btn-glass" data-open=(format!("edit-{}", u.id)) { "Ubah" }
+                                button type="button" class="btn btn-sm btn-glass" data-open=(format!("pass-{}", u.id)) { "Reset password" }
+                                (confirm(me, &format!("del-{}", u.id), &format!("/users/{}/delete", u.id), &format!("Hapus user {}?", u.username),
+                                    "User ini langsung keluar dari semua perangkat dan tidak bisa login lagi."))
+                            }
+                            (dialog(&format!("edit-{}", u.id), &format!("Ubah {}", u.username), html! {
+                                form class="grid gap-1" method="post" action=(format!("/users/{}", u.id)) {
+                                    (csrf(me)) (role(u.admin)) (access(Some(u)))
+                                    label class="flex items-center gap-3 py-1 text-sm" { input class="toggle toggle-success" type="checkbox" name="active" value="1" checked[u.active]; "Aktif (boleh login)" }
+                                    button class="btn btn-primary mt-2" { "Simpan" }
+                                }
+                            }))
+                            (dialog(&format!("pass-{}", u.id), &format!("Reset password {}", u.username), html! {
+                                form class="grid gap-1" method="post" action=(format!("/users/{}/password", u.id)) {
+                                    (csrf(me))
+                                    p class="muted text-sm" { "User ini akan keluar dari semua perangkat." }
+                                    (field("Password baru (minimal 10 karakter)", html! { input class="input" type="password" name="password" autocomplete="new-password" minlength="10" required; }))
+                                    button class="btn btn-primary mt-2" { "Reset password" }
+                                }
+                            }))
                         }
-                    }))
-                    (more("Reset password", html! {
-                        form method="post" action=(format!("/users/{}/password", u.id)) {
-                            (csrf(me))
-                            (field("Password baru", html! { input class="input" type="password" name="password" autocomplete="new-password" minlength="10" required; }))
-                            div class="mt-2" { button class="btn btn-primary h-auto py-2" { "Reset dan keluarkan dari semua perangkat" } }
-                        }
-                    }))
-                    div class="actions" {
-                        (confirm(me, &format!("del-{}", u.id), &format!("/users/{}/delete", u.id), &format!("Hapus user {}?", u.username),
-                            "User ini langsung keluar dari semua perangkat dan tidak bisa login lagi."))
-                    }
+                    } } }
                 }
-            }
+            } }
         }
     })
 }
